@@ -110,6 +110,7 @@ h2 span {
   transition: background-color 200ms cubic-bezier(0.23, 1, 0.32, 1), color 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1), box-shadow 200ms cubic-bezier(0.23, 1, 0.32, 1);
   border: none;
   text-align: center;
+  touch-action: manipulation;
 }
 
 .btn-primary {
@@ -178,6 +179,7 @@ h2 span {
 .nav-links a {
   font-weight: 500;
   transition: color 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  touch-action: manipulation;
 }
 
 .nav-links a:hover {
@@ -191,6 +193,7 @@ h2 span {
   color: var(--color-text);
   font-size: 1.5rem;
   cursor: pointer;
+  touch-action: manipulation;
 }
 
 /* Hero Section */

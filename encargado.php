@@ -39,6 +39,7 @@ $auditoriaMin          = $rol === 'admin' ? '' : date('Y-m-d', strtotime('-29 da
 // Cache-busting: cada cambio en el JS/CSS se sirve con una URL versionada por su fecha de modificación,
 // evitando que el navegador siga ejecutando una versión vieja del panel en caché.
 $cssStyles   = 'assets/css/styles.css?v=' . (filemtime(__DIR__ . '/assets/css/styles.css') ?: 1);
+$cssZoom     = 'assets/css/zoom.css?v=' . (filemtime(__DIR__ . '/assets/css/zoom.css') ?: 1);
 $jsAnalytics = 'assets/js/analytics.js?v=' . (filemtime(__DIR__ . '/assets/js/analytics.js') ?: 1);
 $jsEncargado = 'assets/js/encargado.js?v=' . (filemtime(__DIR__ . '/assets/js/encargado.js') ?: 1);
 ?>
@@ -50,6 +51,7 @@ $jsEncargado = 'assets/js/encargado.js?v=' . (filemtime(__DIR__ . '/assets/js/en
     <meta name="description" content="Patuju POS — Panel de Gestión de Sucursales">
     <title>Patuju POS — Panel de Sucursales (<?= htmlspecialchars($sucursalNombre) ?>)</title>
     <link rel="stylesheet" href="<?= $cssStyles ?>">
+    <link rel="stylesheet" href="<?= $cssZoom ?>">
     <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 </head>
 <body data-sucursal-id="<?= $sucursalId ?>" data-sucursal-nombre="<?= htmlspecialchars($sucursalNombre) ?>" data-usuario-rol="<?= htmlspecialchars($rol) ?>">
@@ -129,7 +131,7 @@ $jsEncargado = 'assets/js/encargado.js?v=' . (filemtime(__DIR__ . '/assets/js/en
             </div>
 
             <!-- Grid de Tarjetas de Sucursales -->
-            <div id="grid-sucursales-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 1.5rem;">
+            <div id="grid-sucursales-container" style="display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 1.5rem;">
                 <div style="grid-column: 1/-1; text-align: center; color: var(--color-text-muted); padding: 4rem 1rem; background: var(--color-surface); border-radius: var(--radius-lg); border: 1px solid var(--color-border);">
 
                     <div>Cargando estado de sucursales...</div>

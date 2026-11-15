@@ -1,5 +1,6 @@
 <?php
 session_start();
+header('Content-Type: text/html; charset=UTF-8');
 
 // Try to get sucursales from DB, otherwise use fallback data
 $sucursales = [];
@@ -78,6 +79,7 @@ if (!$db_connected || empty($sucursales)) {
     </script>
     <title>PATUJU | La Mejor Salteña de Bolivia</title>
     <link rel="stylesheet" href="assets/css/landing.css">
+    <link rel="stylesheet" href="assets/css/zoom.css">
 </head>
 <body>
 

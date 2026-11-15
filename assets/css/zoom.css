@@ -1,0 +1,61 @@
+/* ============================================
+   PATUJU POS — Escala de interfaz
+   Vista por defecto un poco más grande (110%)
+   ============================================ */
+
+html {
+    --ui-zoom: 1;
+}
+
+@supports (zoom: 1.1) {
+    html {
+        --ui-zoom: 1.1;
+        zoom: 1.1;
+    }
+
+    /* Compensa las alturas basadas en viewport para que sigan
+       ocupando la pantalla visible con la escala aplicada. */
+    html body {
+        min-height: calc(100vh / var(--ui-zoom));
+    }
+
+    html .app {
+        height: calc(100vh / var(--ui-zoom));
+        height: calc(100dvh / var(--ui-zoom));
+    }
+
+    html .admin-grid {
+        height: calc(100vh / var(--ui-zoom) - 52px);
+    }
+
+    html .admin-table-wrap__body {
+        max-height: calc(100vh / var(--ui-zoom) - 160px);
+    }
+
+    html .admin-shell {
+        min-height: calc(100vh / var(--ui-zoom));
+        min-height: calc(100dvh / var(--ui-zoom));
+    }
+
+    html .admin-sidebar {
+        height: calc(100vh / var(--ui-zoom));
+        height: calc(100dvh / var(--ui-zoom));
+    }
+
+    html .hero {
+        min-height: calc(100vh / var(--ui-zoom));
+        min-height: calc(100svh / var(--ui-zoom));
+    }
+
+    @media (max-width: 900px) {
+        html .caja {
+            max-height: calc(45vh / var(--ui-zoom));
+        }
+    }
+
+    @media (max-width: 768px) {
+        html .nav-links {
+            height: calc(100vh / var(--ui-zoom) - 70px);
+        }
+    }
+}

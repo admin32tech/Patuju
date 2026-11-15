@@ -19,6 +19,11 @@ if (!asegurarSucursalAdmin()) {
 $sucursal = obtenerSucursalActual();
 $sucursalNombre = $sucursal ? $sucursal['nombre'] : ($_SESSION['sucursal_nombre'] ?? 'Admin');
 $sucursalId = $_SESSION['sucursal_id'] ?? 0;
+
+// Cache-busting: versión por filemtime para evitar caché de assets antiguos
+$cssStyles = 'assets/css/styles.css?v=' . (filemtime(__DIR__ . '/assets/css/styles.css') ?: 1);
+$cssZoom   = 'assets/css/zoom.css?v=' . (filemtime(__DIR__ . '/assets/css/zoom.css') ?: 1);
+$jsApp     = 'assets/js/app.js?v=' . (filemtime(__DIR__ . '/assets/js/app.js') ?: 1);
 ?>
 <!DOCTYPE html>
 <html lang="es">
@@ -27,7 +32,8 @@ $sucursalId = $_SESSION['sucursal_id'] ?? 0;
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Patuju POS — Sistema de Caja para Salteñería">
     <title>Patuju POS — Caja</title>
-    <link rel="stylesheet" href="assets/css/styles.css">
+    <link rel="stylesheet" href="<?= $cssStyles ?>">
+    <link rel="stylesheet" href="<?= $cssZoom ?>">
     <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 </head>
 <body data-sucursal-id="<?= $sucursalId ?>" data-sucursal-nombre="<?= htmlspecialchars($sucursalNombre) ?>" data-usuario-rol="<?= htmlspecialchars($_SESSION['usuario_rol']) ?>">
@@ -225,6 +231,6 @@ $sucursalId = $_SESSION['sucursal_id'] ?? 0;
     </div>
 </div>
 
-<script src="assets/js/app.js"></script>
+<script src="<?= $jsApp ?>"></script>
 </body>
 </html>

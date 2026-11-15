@@ -20,6 +20,7 @@ function opcionesSucursales(array $sucursales): string {
 }
 // Cache-busting: versión por filemtime para evitar caché de assets antiguos
 $cssStyles   = 'assets/css/styles.css?v=' . (filemtime(__DIR__ . '/assets/css/styles.css') ?: 1);
+$cssZoom     = 'assets/css/zoom.css?v=' . (filemtime(__DIR__ . '/assets/css/zoom.css') ?: 1);
 $jsAnalytics = 'assets/js/analytics.js?v=' . (filemtime(__DIR__ . '/assets/js/analytics.js') ?: 1);
 $jsAdmin     = 'assets/js/admin.js?v=' . (filemtime(__DIR__ . '/assets/js/admin.js') ?: 1);
 ?>
@@ -31,6 +32,7 @@ $jsAdmin     = 'assets/js/admin.js?v=' . (filemtime(__DIR__ . '/assets/js/admin.
     <meta name="description" content="Patuju POS — Panel de Administración General y Auditoría Multi-Sucursal">
     <title>Patuju POS — Panel de Dirección General</title>
     <link rel="stylesheet" href="<?= $cssStyles ?>">
+    <link rel="stylesheet" href="<?= $cssZoom ?>">
     <link rel="icon" href="assets/img/favicon.svg" type="image/svg+xml">
 </head>
 <body>
