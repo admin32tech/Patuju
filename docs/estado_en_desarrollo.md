@@ -110,7 +110,9 @@ El sistema opera con total independencia por sucursal a través de las 3 vistas 
 - 📶 **PWA & Service Worker:** Instalación de la aplicación y caché de assets estáticos.
 - 💾 **IndexedDB:** Registro local de ventas sin conexión.
 - 🔄 **Sincronización:** Sync de ventas acumuladas al restablecer conectividad.
-- 📄 **Especificación detallada:** Ver [IT_PWA.md](IT_PWA.md).
+- 📄 **Plan de implementación por bloques (2026-11-10):** Ver [PLAN_FASE_4_PWA_OFFLINE.md](PLAN_FASE_4_PWA_OFFLINE.md).
+- 📄 **Guía de implementación paso a paso:** Ver [GUIA_IMPLEMENTACION_FASE_4.md](GUIA_IMPLEMENTACION_FASE_4.md).
+- 📄 **Justificación general:** Ver [IT_PWA.md](IT_PWA.md).
 
 ---
 
