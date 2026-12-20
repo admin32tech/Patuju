@@ -63,6 +63,22 @@ El repositorio de documentación consta de **documentos organizados en 2 categor
 
 ---
 
+### Categoría 3: Proyecto de Marketing Web (independiente del POS)
+
+| Documento | Propósito | Audiencia Principal |
+|-----------|-----------|---------------------|
+| 🌐 [marketing/README.md](marketing/README.md) | Alcance, decisiones base y estructura del sitio público de marketing (landing, menú, packs, catering y sucursales). | Producto / Marketing / Desarrollo |
+| 🔎 [marketing/01-investigacion-wistupiku.md](marketing/01-investigacion-wistupiku.md) | Qué estructura se toma de Wistupiku y qué no (datos, marca, WordPress). | Desarrollo / Producto |
+| 🧱 [marketing/02-arquitectura-y-vistas.md](marketing/02-arquitectura-y-vistas.md) | Sitemap, vistas, secciones, wireframes, responsive y accesibilidad. | Diseño / Desarrollo |
+| 🗺️ [marketing/03-store-locator-google-maps.md](marketing/03-store-locator-google-maps.md) | Store Locator con Google Maps: lista sincronizada, geolocalización, fallback y criterios de aceptación. | Desarrollo |
+| 📝 [marketing/04-datos-contenido-y-copy.md](marketing/04-datos-contenido-y-copy.md) | Modelo de datos, menú, packs, catering, copy aprobado y SEO. | Marketing / Desarrollo |
+| ⚙️ [marketing/05-funciones-flujos-y-seo.md](marketing/05-funciones-flujos-y-seo.md) | Matriz de funciones, flujos WhatsApp/catering, analítica, rendimiento y seguridad. | Desarrollo / Marketing |
+| 🚀 [marketing/06-plan-implementacion.md](marketing/06-plan-implementacion.md) | Fases, tareas, dependencias, riesgos y preguntas abiertas. | Gerencia / Desarrollo |
+
+> Contexto de la fuente: [INVESTIGACION_WISTUPIKU_SCRAPING.md](INVESTIGACION_WISTUPIKU_SCRAPING.md) y dataset de referencia [wistupiku-dataset.json](wistupiku-dataset.json).
+
+---
+
 ## 🎯 Guía de Ruta Sugerida según Rol
 
 - **👨‍💻 Nuevo Desarrollador:**

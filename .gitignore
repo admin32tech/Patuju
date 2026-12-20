@@ -3,8 +3,10 @@
 # Variables de entorno — nunca versionar credenciales reales
 .env
 
-# Dumps y herramientas de contexto
+# Dumps, artefactos temporales y herramientas de contexto
 repomix*
+.firecrawl/
+dist/
 
 # Documentos temporales o binarios de oficina
 *.docx

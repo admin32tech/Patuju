@@ -100,6 +100,7 @@ const Encargado = (() => {
             if (typeof AdminAnalytics !== 'undefined') {
                 AdminAnalytics.init();
             }
+            cargarComparativoSucursales();
         } else if (vistaActual === 'auditoria') {
             detalleSucursalAbierto = false;
             if (typeof AdminAnalytics !== 'undefined') AdminAnalytics.detener();
@@ -1055,6 +1056,65 @@ const Encargado = (() => {
         tbody.innerHTML = html;
     }
 
+    let soloStockBajo = false;
+
+    function toggleSoloStockBajo() {
+        soloStockBajo = !soloStockBajo;
+        const btn = $('#btn-filtro-stock-bajo');
+        if (btn) {
+            btn.style.background = soloStockBajo ? 'rgba(240, 160, 48, 0.2)' : 'var(--color-surface-2)';
+            btn.style.borderColor = soloStockBajo ? 'var(--color-primary)' : 'var(--color-border)';
+            btn.style.color = soloStockBajo ? 'var(--color-primary-ink)' : 'var(--color-text-muted)';
+            btn.style.fontWeight = soloStockBajo ? '700' : 'normal';
+        }
+        filtrarTabla();
+    }
+
+    async function cargarComparativoSucursales() {
+        const wrap = $('#comparativo-sucursales-wrap');
+        if (!wrap) return;
+
+        try {
+            const res = await fetch('ajax/comparativo_sucursales.php');
+            const json = await res.json();
+            if (!json.success || !Array.isArray(json.data)) {
+                wrap.innerHTML = '';
+                return;
+            }
+
+            if (json.data.length === 0) {
+                wrap.innerHTML = '';
+                return;
+            }
+
+            wrap.innerHTML = json.data.map(s => {
+                const varPositiva = s.variacion_pct >= 0;
+                const varColor = varPositiva ? 'var(--color-success)' : 'var(--color-danger)';
+                const varSigno = varPositiva ? '+' : '';
+                return `
+                    <div style="background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: 1.1rem; box-shadow: var(--shadow-sm);">
+                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.6rem;">
+                            <strong style="font-size:1rem; color:var(--color-text);">${escapeHtml(s.nombre)}</strong>
+                            <span style="font-size:0.78rem; font-weight:700; color:${varColor};">${varSigno}${s.variacion_pct}% vs ayer</span>
+                        </div>
+                        <div style="font-size:1.45rem; font-weight:800; color:var(--color-primary-ink); margin-bottom:0.35rem;">
+                            Bs. ${Number(s.total_hoy).toFixed(2)}
+                        </div>
+                        <div style="font-size:0.8rem; color:var(--color-text-muted); margin-bottom:0.6rem;">
+                            Ayer: Bs. ${Number(s.total_ayer).toFixed(2)} · Ticket prom.: Bs. ${Number(s.ticket_promedio_hoy).toFixed(2)} (${s.num_hoy} ventas)
+                        </div>
+                        <div style="display:flex; justify-content:space-between; font-size:0.8rem; padding-top:0.5rem; border-top:1px solid var(--color-border);">
+                            <span>Efectivo: <strong>Bs. ${Number(s.efectivo_hoy).toFixed(2)}</strong></span>
+                            <span>QR: <strong>Bs. ${Number(s.qr_hoy).toFixed(2)}</strong></span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        } catch (err) {
+            wrap.innerHTML = '';
+        }
+    }
+
     // ── Filtrado en tiempo real (Texto + Rotación) ──
     function filtrarTabla() {
         const query = ($('#buscador-stock')?.value || '').toLowerCase().trim();
@@ -1066,6 +1126,15 @@ const Encargado = (() => {
             filtrados = filtrados.filter(p => p.tipo_rotacion === 'diaria');
         } else if (filtroRotacionActual === 'lenta') {
             filtrados = filtrados.filter(p => p.tipo_rotacion === 'lenta');
+        }
+
+        // Filtro por stock bajo
+        if (soloStockBajo) {
+            filtrados = filtrados.filter(p => {
+                const disp = parseInt(p.cantidad_disponible, 10) || 0;
+                const min = parseInt(p.stock_minimo, 10) || 5;
+                return disp <= min;
+            });
         }
 
         // Filtro por texto
@@ -1264,9 +1333,10 @@ const Encargado = (() => {
 
                 let html = '';
                 movs.forEach(m => {
-                    const cant = parseInt(m.cantidad, 10);
-                    const esPositivo = m.tipo_movimiento === 'ingreso_lote' || m.tipo_movimiento === 'ajuste_positivo';
-                    const signo = esPositivo ? `+${cant}` : `-${cant}`;
+                    const cant = parseInt(m.cantidad, 10) || 0;
+                    const esPositivo = cant > 0 || m.tipo_movimiento === 'ingreso_lote' || m.tipo_movimiento === 'anulacion' || m.tipo_movimiento === 'ajuste_positivo';
+                    const absCant = Math.abs(cant);
+                    const signo = cant === 0 ? '0' : (esPositivo ? `+${absCant}` : `-${absCant}`);
                     const badgeColor = esPositivo ? 'var(--color-success)' : (m.tipo_movimiento === 'venta' ? 'var(--color-text)' : 'var(--color-danger)');
 
                     html += `
@@ -1414,10 +1484,11 @@ const Encargado = (() => {
 
         let html = '';
         movs.forEach(m => {
-            const cant = parseInt(m.cantidad, 10);
-            const esIngreso = m.tipo_movimiento === 'ingreso_lote' || m.tipo_movimiento === 'ajuste_positivo';
+            const cant = parseInt(m.cantidad, 10) || 0;
+            const esIngreso = cant > 0 || m.tipo_movimiento === 'ingreso_lote' || m.tipo_movimiento === 'anulacion' || m.tipo_movimiento === 'ajuste_positivo';
+            const absCant = Math.abs(cant);
             const colorCambio = esIngreso ? 'var(--color-success)' : (m.tipo_movimiento === 'venta' ? 'var(--color-text)' : 'var(--color-danger)');
-            const signo = esIngreso ? `+${cant}` : `-${cant}`;
+            const signo = cant === 0 ? '0' : (esIngreso ? `+${absCant}` : `-${absCant}`);
 
             html += `
                 <tr style="border-bottom: 1px solid var(--color-border);">
@@ -1648,6 +1719,7 @@ const Encargado = (() => {
         recargarSucursalActual,
         cambiarModoVista,
         filtrarTabla,
+        toggleSoloStockBajo,
         filtrarRotacion,
         cambiarDisponibilidadRapida,
         abrirModalAjuste,

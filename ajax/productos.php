@@ -42,6 +42,34 @@ try {
     $stmtProductos->execute([$sucursal_id]);
     $productos = $stmtProductos->fetchAll();
 
+    $imagenesBase = [
+        1  => 'saltena_grande.png',
+        2  => 'saltena_grande_especial.png',
+        3  => 'saltena_pequena.png',
+        4  => 'saltena_pequena_especial.png',
+        5  => 'saltena_reventadita.png',
+        6  => 'soda_pequena.png',
+        7  => 'soda_cola_personal.png',
+        8  => 'soda_cola_1l.png',
+        9  => 'soda_cola_2l.png',
+        10 => 'soda_cola_3l.png',
+        11 => 'jugo_del_valle_2l.png',
+        12 => 'jugo_del_valle_3l.png',
+        13 => 'soda_la_cabana_2l.png',
+        14 => 'agua_mineral.png',
+        15 => 'jugo_guineo.png',
+        16 => 'refresco_papaya.png',
+    ];
+    $imgDir = __DIR__ . '/../assets/img/';
+    foreach ($productos as &$prod) {
+        $pid = (int) ($prod['id'] ?? 0);
+        $img = trim((string) ($prod['imagen'] ?? ''));
+        if (($img === '' || $img === 'default.png' || !is_file($imgDir . $img)) && isset($imagenesBase[$pid])) {
+            $prod['imagen'] = $imagenesBase[$pid];
+        }
+    }
+    unset($prod);
+
     // Agrupar productos por categoría
     $resultado = [];
     foreach ($categorias as $cat) {

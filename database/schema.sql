@@ -213,7 +213,7 @@ CREATE TABLE stock_movimientos (
     sucursal_id         INT NOT NULL,
     producto_id         INT NOT NULL,
     usuario_id          INT NOT NULL,
-    tipo_movimiento     ENUM('ingreso_lote', 'ajuste_manual', 'venta', 'merma') NOT NULL,
+    tipo_movimiento     ENUM('ingreso_lote', 'ajuste_manual', 'venta', 'merma', 'anulacion') NOT NULL,
     cantidad            INT NOT NULL COMMENT 'Positivo para entradas, negativo para salidas',
     stock_anterior      INT NOT NULL,
     stock_posterior     INT NOT NULL,
@@ -275,27 +275,27 @@ INSERT INTO sucursales (id, codigo, nombre, direccion, telefono, responsable, ho
 INSERT INTO sucursales (id, codigo, nombre, direccion, es_interna) VALUES
 (16, 'SUC-000', 'Administración', 'Oficina central', 1);
 
--- 3. Catálogo de Productos (16 ítems del menú real Patuju)
-INSERT INTO productos (id, nombre, precio, categoria_id, tipo_rotacion, descripcion) VALUES
+-- 3. Catálogo de Productos (16 ítems del menú real Patuju con fotografías dedicadas)
+INSERT INTO productos (id, nombre, precio, categoria_id, tipo_rotacion, imagen, descripcion) VALUES
 -- Salteñas (Rotación Diaria - Horneadas del día)
-(1,  'Salteña Grande',           7.00, 1, 'diaria', 'Salteña de carne con huevo de codorniz'),
-(2,  'Salteña Grande especial',  8.00, 1, 'diaria', 'Salteña especial de pollo jugosa'),
-(3,  'Salteña Pequeña',          5.00, 1, 'diaria', 'Salteña pequeña ideal para niños'),
-(4,  'Salteña Pequeña especial', 6.00, 1, 'diaria', 'Salteña pequeña con huevo de codorniz'),
-(5,  'Salteña Reventadita',      3.50, 1, 'diaria', 'Salteña pequeña rebentadita'),
+(1,  'Salteña Grande',           7.00, 1, 'diaria', 'saltena_grande.png',           'Salteña de carne con huevo de codorniz'),
+(2,  'Salteña Grande especial',  8.00, 1, 'diaria', 'saltena_grande_especial.png',  'Salteña especial de pollo jugosa'),
+(3,  'Salteña Pequeña',          5.00, 1, 'diaria', 'saltena_pequena.png',          'Salteña pequeña ideal para niños'),
+(4,  'Salteña Pequeña especial', 6.00, 1, 'diaria', 'saltena_pequena_especial.png', 'Salteña pequeña con huevo de codorniz'),
+(5,  'Salteña Reventadita',      3.50, 1, 'diaria', 'saltena_reventadita.png',      'Salteña pequeña reventadita'),
 -- Bebidas (Rotación Lenta - Envasados)
-(6,  'Soda pequeña',             5.00, 2, 'lenta',  'Soda clásica refrescante'),
-(7,  'Soda Cola Personal',       8.00, 2, 'lenta',  'Soda de cola clásica personal'),
-(8,  'Soda Cola 1 Litro',       12.00, 2, 'lenta',  'Soda de cola clásica 1L'),
-(9,  'Soda Cola 2 Litro',       16.00, 2, 'lenta',  'Soda de cola clásica 2L'),
-(10, 'Soda Cola 3 Litro',       22.00, 2, 'lenta',  'Soda de cola clásica 3L'),
-(11, 'Jugo del Valle 2 L',      17.00, 2, 'lenta',  'Jugo del Valle 2L'),
-(12, 'Jugo del Valle 3 L',      21.00, 2, 'lenta',  'Jugo del Valle 3L'),
-(13, 'Soda La Cabana 2 L',       6.00, 2, 'lenta',  'Soda La Cabana 2L'),
-(14, 'Agua Mineral',             5.00, 2, 'lenta',  'Agua mineral sin gas'),
+(6,  'Soda pequeña',             5.00, 2, 'lenta',  'soda_pequena.png',             'Soda clásica refrescante'),
+(7,  'Soda Cola Personal',       8.00, 2, 'lenta',  'soda_cola_personal.png',       'Soda de cola clásica personal'),
+(8,  'Soda Cola 1 Litro',       12.00, 2, 'lenta',  'soda_cola_1l.png',             'Soda de cola clásica 1L'),
+(9,  'Soda Cola 2 Litro',       16.00, 2, 'lenta',  'soda_cola_2l.png',             'Soda de cola clásica 2L'),
+(10, 'Soda Cola 3 Litro',       22.00, 2, 'lenta',  'soda_cola_3l.png',             'Soda de cola clásica 3L'),
+(11, 'Jugo del Valle 2 L',      17.00, 2, 'lenta',  'jugo_del_valle_2l.png',        'Jugo del Valle 2L'),
+(12, 'Jugo del Valle 3 L',      21.00, 2, 'lenta',  'jugo_del_valle_3l.png',        'Jugo del Valle 3L'),
+(13, 'Soda La Cabana 2 L',       6.00, 2, 'lenta',  'soda_la_cabana_2l.png',        'Soda La Cabana 2L'),
+(14, 'Agua Mineral',             5.00, 2, 'lenta',  'agua_mineral.png',             'Agua mineral sin gas'),
 -- Jugos (Rotación Lenta / Preparados)
-(15, 'Jugo de guineo',           7.00, 3, 'lenta',  'Jugo natural recién licuado'),
-(16, 'Refresco de papaya',       5.00, 3, 'lenta',  'Jugo natural exprimido');
+(15, 'Jugo de guineo',           7.00, 3, 'lenta',  'jugo_guineo.png',              'Jugo natural recién licuado'),
+(16, 'Refresco de papaya',       5.00, 3, 'lenta',  'refresco_papaya.png',          'Jugo natural exprimido');
 
 -- 4. Usuarios → Ejecutar database/init_usuarios.php después de importar este archivo
 

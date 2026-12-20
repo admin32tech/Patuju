@@ -202,6 +202,53 @@ try {
            . implode(', ', $textosOmitidos) . ".</p>";
     }
 
+    // 10. Asignar imágenes realistas a los 16 productos base si aún tienen 'default.png' o vacío
+    //     (si el admin ya configuró una imagen propia en algún producto, se respeta)
+    echo "<p>Verificando imágenes del catálogo base en <b>productos</b>...</p>";
+    $imagenesCatalogo = [
+        1  => 'saltena_grande.png',
+        2  => 'saltena_grande_especial.png',
+        3  => 'saltena_pequena.png',
+        4  => 'saltena_pequena_especial.png',
+        5  => 'saltena_reventadita.png',
+        6  => 'soda_pequena.png',
+        7  => 'soda_cola_personal.png',
+        8  => 'soda_cola_1l.png',
+        9  => 'soda_cola_2l.png',
+        10 => 'soda_cola_3l.png',
+        11 => 'jugo_del_valle_2l.png',
+        12 => 'jugo_del_valle_3l.png',
+        13 => 'soda_la_cabana_2l.png',
+        14 => 'agua_mineral.png',
+        15 => 'jugo_guineo.png',
+        16 => 'refresco_papaya.png',
+    ];
+    $stmtImg = $db->prepare("UPDATE productos SET imagen = ? WHERE id = ? AND (imagen IS NULL OR imagen = '' OR imagen = 'default.png')");
+    $imgsActualizadas = 0;
+    foreach ($imagenesCatalogo as $prodId => $archivoImg) {
+        $stmtImg->execute([$archivoImg, $prodId]);
+        $imgsActualizadas += $stmtImg->rowCount();
+    }
+    if ($imgsActualizadas > 0) {
+        echo "<p style='color:green;'>Imágenes realistas asignadas a {$imgsActualizadas} productos del catálogo.</p>";
+    } else {
+        echo "<p style='color:gray;'>Todos los productos ya cuentan con imagen asignada.</p>";
+    }
+
+    // 11. Asegurar que stock_movimientos.tipo_movimiento incluya 'anulacion' en el ENUM
+    echo "<p>Verificando ENUM <b>tipo_movimiento</b> en 'stock_movimientos'...</p>";
+    $colTipoMov = $db->query("SHOW COLUMNS FROM stock_movimientos LIKE 'tipo_movimiento'")->fetch();
+    $definicionTipoMov = (string) ($colTipoMov['Type'] ?? '');
+    if ($colTipoMov && strpos($definicionTipoMov, "'anulacion'") === false) {
+        $db->exec("
+            ALTER TABLE stock_movimientos
+            MODIFY COLUMN tipo_movimiento ENUM('ingreso_lote', 'ajuste_manual', 'venta', 'merma', 'anulacion') NOT NULL
+        ");
+        echo "<p style='color:green;'>Valor 'anulacion' agregado al ENUM de stock_movimientos.tipo_movimiento.</p>";
+    } else {
+        echo "<p style='color:gray;'>El ENUM 'tipo_movimiento' ya incluye 'anulacion'.</p>";
+    }
+
     echo "<h3>¡Actualización completada exitosamente!</h3>";
     echo "<p><a href='admin.php'>Volver al panel de admin</a></p>";
 

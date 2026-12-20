@@ -289,8 +289,10 @@ body.turno-bloqueado #btn-historial,
 
 .producto-card__img {
     width: 100%;
-    height: 100px;
+    aspect-ratio: 4 / 3;
+    height: auto;
     object-fit: cover;
+    object-position: center;
     display: block;
     background: var(--color-surface-2);
 }
@@ -971,21 +973,418 @@ body.turno-bloqueado #btn-historial,
 /* ── Animations ────────────────────────────── */
 
 
-/* ── Responsive ────────────────────────────── */
+/* ── Modales de Caja (Cobro / Turno) ───────── */
+.modal--turno-open {
+    max-width: 400px;
+    text-align: center;
+}
+
+.modal--cobro,
+.modal--turno {
+    max-width: 450px;
+}
+
+.modal__body--lg-pad {
+    padding: 2rem;
+}
+
+.turno-open__lead {
+    margin-bottom: 1.5rem;
+    color: var(--color-text-dim);
+}
+
+.turno-field-label,
+.cobro-field-label {
+    display: block;
+    text-align: left;
+    font-size: 0.9rem;
+    margin-bottom: 0.5rem;
+}
+
+.cobro-field-label,
+.turno-field-label--dim {
+    color: var(--color-text-dim);
+}
+
+.turno-field-label--dim {
+    font-size: 0.85rem;
+    margin-bottom: 0.4rem;
+}
+
+.turno-input {
+    width: 100%;
+    padding: 0.8rem;
+    font-size: 1.2rem;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    border-radius: var(--radius-sm);
+    font-family: var(--font);
+    font-variant-numeric: tabular-nums;
+}
+
+.turno-input--open {
+    margin-bottom: 1.5rem;
+}
+
+.turno-input--cierre {
+    margin-bottom: 1rem;
+    text-align: right;
+}
+
+.turno-submit-btn,
+.cobro-submit-btn {
+    width: 100%;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-family: var(--font);
+    font-weight: 700;
+    cursor: pointer;
+    transition: opacity var(--transition), transform var(--transition);
+}
+
+.turno-submit-btn:active,
+.cobro-submit-btn:active {
+    transform: scale(0.99);
+}
+
+.turno-submit-btn--open {
+    background: var(--color-success);
+    color: #fff;
+    padding: 1rem;
+    font-size: 1.1rem;
+}
+
+.turno-submit-btn--cierre {
+    background: var(--color-danger);
+    color: #fff;
+    padding: 0.8rem;
+    font-size: 1rem;
+}
+
+.cobro-submit-btn {
+    background: var(--color-primary);
+    color: var(--color-on-primary);
+    padding: 1rem;
+    font-size: 1.1rem;
+}
+
+.cobro-submit-btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+.cobro-total {
+    font-size: 2rem;
+    text-align: center;
+    font-weight: 800;
+    margin-bottom: 1.5rem;
+    color: var(--color-primary-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.cobro-metodos {
+    display: flex;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.cobro-metodo-btn {
+    flex: 1;
+    justify-content: center;
+    text-align: center;
+    background: var(--color-surface-2);
+    cursor: pointer;
+    border: 2px solid transparent;
+    padding: 0.6rem 0.75rem;
+    min-height: 44px;
+}
+
+.cobro-metodo-btn--active {
+    border-color: var(--color-primary);
+    font-weight: 600;
+}
+
+.cobro-rapidos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    margin-bottom: 0.75rem;
+}
+
+.cobro-rapido-btn {
+    flex: 1 1 48px;
+    justify-content: center;
+    padding: 0.5rem;
+    font-size: 0.85rem;
+    font-weight: 600;
+    background: var(--color-surface-2);
+}
+
+.cobro-input {
+    width: 100%;
+    padding: 1rem;
+    font-size: 1.5rem;
+    margin-bottom: 1rem;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    border-radius: var(--radius-sm);
+    text-align: right;
+    font-family: var(--font);
+    font-variant-numeric: tabular-nums;
+}
+
+.cobro-cambio-box {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 1.2rem;
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+    background: var(--color-surface-2);
+    border-radius: var(--radius-sm);
+}
+
+.cobro-cambio-valor {
+    color: var(--color-success);
+    font-variant-numeric: tabular-nums;
+}
+
+.cobro-qr-box {
+    display: none;
+    text-align: center;
+    margin-bottom: 1.5rem;
+    padding: 1rem;
+    background: var(--color-surface-2);
+    border-radius: 8px;
+    border: 1px solid var(--color-border);
+}
+
+.cobro-qr-canvas {
+    display: inline-flex;
+    padding: 12px;
+    background: #ffffff;
+    border-radius: 8px;
+    margin-bottom: 0.75rem;
+    max-width: 100%;
+}
+
+.cobro-qr-monto-text {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+.cobro-qr-ref {
+    font-size: 0.8rem;
+    color: var(--color-text-dim);
+    margin-top: 0.25rem;
+}
+
+.turno-resumen {
+    margin-bottom: 1.5rem;
+    line-height: 1.6;
+    font-size: 0.95rem;
+}
+
+.turno-section {
+    margin-bottom: 1.5rem;
+    border-top: 1px solid var(--color-border);
+    padding-top: 1rem;
+}
+
+.turno-section--cierre {
+    margin-bottom: 0.25rem;
+}
+
+.turno-section__title {
+    margin-bottom: 0.8rem;
+    font-size: 0.95rem;
+}
+
+.turno-section__title--warning {
+    color: var(--color-warning);
+}
+
+.turno-section__title--danger {
+    color: var(--color-danger);
+}
+
+.turno-egreso-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-bottom: 0.5rem;
+}
+
+.turno-egreso-monto {
+    flex: 0 1 115px;
+    min-width: 0;
+    padding: 0.6rem;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    border-radius: var(--radius-sm);
+    font-family: var(--font);
+}
+
+.turno-egreso-motivo {
+    flex: 1 1 160px;
+    min-width: 0;
+    padding: 0.6rem;
+    background: var(--color-surface-2);
+    border: 1px solid var(--color-border);
+    color: var(--color-text);
+    border-radius: var(--radius-sm);
+    font-family: var(--font);
+}
+
+.turno-egreso-btn {
+    flex: none;
+    justify-content: center;
+    min-width: 52px;
+}
+
+/* ── Responsive Caja (Tablet / Laptop compacta) ── */
+@media (max-width: 1024px) {
+    .app {
+        grid-template-columns: minmax(0, 1fr) 330px;
+    }
+
+    .topbar {
+        padding: 0.55rem 1rem;
+        gap: 0.5rem;
+    }
+
+    .topbar__actions {
+        gap: 0.45rem;
+    }
+}
+
 @media (max-width: 900px) {
     .app {
         grid-template-columns: 1fr;
-        grid-template-rows: auto 1fr auto;
+        grid-template-rows: auto minmax(0, 1fr) auto;
     }
 
-    .caja {
-        border-left: none;
-        border-top: 1px solid var(--color-border);
-        max-height: 45vh;
+    .app > *,
+    .catalogo,
+    .productos-grid,
+    .producto-card {
+        min-width: 0;
+    }
+
+    /* Topbar adaptable en tablet */
+    .topbar {
+        flex-wrap: wrap;
+        gap: 0.5rem 0.75rem;
+        padding: 0.55rem 1rem;
+    }
+
+    .topbar__actions {
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        justify-content: flex-end;
+    }
+
+    .topbar__clock,
+    .topbar__total-dia {
+        padding: 0.3rem 0.65rem;
+        font-size: 0.8rem;
+    }
+
+    .topbar__actions .btn {
+        min-height: 40px;
+        padding: 0.4rem 0.7rem;
+    }
+
+    /* Catálogo y tarjetas en tablet */
+    .catalogo {
+        min-height: 0;
+        padding: 0.9rem;
+    }
+
+    .cat-filter {
+        gap: 0.4rem;
+        margin-bottom: 0.9rem;
+    }
+
+    .cat-filter__btn {
+        min-height: 40px;
+        padding: 0.4rem 0.8rem;
     }
 
     .productos-grid {
-        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+        gap: 0.6rem;
+    }
+
+    .producto-card__body {
+        padding: 0.55rem 0.65rem;
+    }
+
+    .producto-card__qty,
+    .producto-card__btn-add {
+        min-height: 40px;
+    }
+
+    /* Carrito apilado en tablet */
+    .caja {
+        min-height: 0;
+        border-left: none;
+        border-top: 1px solid var(--color-border);
+        max-height: 44vh;
+        max-height: 44dvh;
+    }
+
+    .caja__header {
+        padding: 0.75rem 1rem 0.6rem;
+    }
+
+    .caja__footer {
+        padding: 0.8rem 1rem;
+    }
+
+    .cart-item__btn {
+        min-width: 40px;
+        min-height: 40px;
+    }
+
+    .btn-cobrar {
+        min-height: 48px;
+        padding: 0.75rem;
+    }
+
+    /* Modales en tablet */
+    .modal {
+        width: 92%;
+        max-height: 88dvh;
+    }
+
+    .modal__body--pad,
+    .modal__body--lg-pad {
+        padding: 1.25rem;
+    }
+
+    .cobro-total {
+        font-size: 1.75rem;
+        margin-bottom: 1.15rem;
+    }
+
+    .cobro-metodos {
+        gap: 0.75rem;
+        margin-bottom: 1.15rem;
+    }
+
+    .cobro-metodo-btn,
+    .cobro-rapido-btn,
+    .turno-egreso-btn {
+        min-height: 44px;
+    }
+
+    .cobro-submit-btn,
+    .turno-submit-btn {
+        min-height: 48px;
     }
 }
 
@@ -1438,13 +1837,38 @@ body.turno-bloqueado #btn-historial,
         padding: 0.8rem 0.8rem calc(var(--caja-bar-h) + 1.2rem);
     }
 
+    .cat-filter {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 0.25rem;
+        margin-bottom: 0.85rem;
+    }
+
+    .cat-filter::-webkit-scrollbar {
+        display: none;
+    }
+
+    .cat-filter__btn {
+        flex: none;
+        white-space: nowrap;
+        min-height: 44px;
+    }
+
     .productos-grid {
         grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
         gap: 0.55rem;
     }
 
     .producto-card__img {
-        height: 96px;
+        aspect-ratio: 4 / 3;
+        height: auto;
+        max-height: 112px;
+    }
+
+    .producto-card__nombre {
+        font-size: 0.82rem;
     }
 
     .producto-card__btn-add {
@@ -1628,8 +2052,89 @@ body.turno-bloqueado #btn-historial,
         padding: 0.9rem 1.1rem;
     }
 
-    .modal__body {
+    .modal__body,
+    .modal__body--pad,
+    .modal__body--lg-pad {
         padding: 1rem 1.1rem;
+    }
+
+    .modal--cobro,
+    .modal--turno,
+    .modal--turno-open,
+    .modal--sm {
+        max-width: none;
+    }
+
+    .cobro-total {
+        font-size: 1.65rem;
+        margin-bottom: 1rem;
+    }
+
+    .cobro-metodos {
+        gap: 0.65rem;
+        margin-bottom: 1rem;
+    }
+
+    .cobro-metodo-btn {
+        min-height: 48px;
+    }
+
+    .cobro-rapido-btn {
+        min-height: 44px;
+    }
+
+    .cobro-input {
+        padding: 0.8rem;
+        font-size: 1.35rem;
+    }
+
+    .cobro-cambio-box {
+        font-size: 1.1rem;
+        padding: 0.8rem 1rem;
+        margin-bottom: 1rem;
+    }
+
+    .cobro-qr-box {
+        margin-bottom: 1rem;
+        padding: 0.85rem;
+    }
+
+    .cobro-submit-btn,
+    .turno-submit-btn {
+        min-height: 50px;
+    }
+
+    .turno-resumen {
+        margin-bottom: 1rem;
+        font-size: 0.9rem;
+    }
+
+    .turno-section {
+        margin-bottom: 1rem;
+        padding-top: 0.85rem;
+    }
+
+    .turno-egreso-row {
+        flex-wrap: wrap;
+    }
+
+    .turno-egreso-monto {
+        flex: 1 1 110px;
+        min-height: 44px;
+    }
+
+    .turno-egreso-motivo {
+        flex: 2 1 160px;
+        min-height: 44px;
+    }
+
+    .turno-egreso-btn {
+        min-height: 44px;
+    }
+
+    .turno-input {
+        min-height: 46px;
+        font-size: 1.15rem;
     }
 
     .modal__close {
@@ -1651,11 +2156,52 @@ body.turno-bloqueado #btn-historial,
 
     .history-table {
         font-size: 0.78rem;
+        display: block;
+        overflow-x: auto;
     }
 
     .history-table th:nth-child(3),
     .history-table td:nth-child(3) {
         display: none;
+    }
+}
+
+@media (max-width: 480px) {
+    .topbar {
+        padding: 0.5rem 0.65rem;
+    }
+
+    .topbar__actions {
+        width: 100%;
+        justify-content: flex-start;
+    }
+
+    .topbar__actions .btn {
+        padding: 0.4rem 0.55rem;
+        font-size: 0.75rem;
+    }
+
+    .productos-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+    }
+
+    .producto-card__body {
+        padding: 0.5rem;
+    }
+
+    .turno-egreso-monto {
+        flex: 1 1 100%;
+    }
+
+    .turno-egreso-motivo {
+        flex: 1 1 auto;
+    }
+
+    .cobro-qr-canvas canvas,
+    .cobro-qr-canvas img {
+        max-width: 150px;
+        height: auto !important;
     }
 }
 

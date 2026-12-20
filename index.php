@@ -49,10 +49,6 @@ $jsApp     = 'assets/js/app.js?v=' . (filemtime(__DIR__ . '/assets/js/app.js') ?
             </div>
         </div>
         <div class="topbar__actions">
-            <div class="topbar__sucursal" style="display:flex;align-items:center;gap:0.4rem;padding:0.35rem 0.8rem;background:var(--color-surface-2);border-radius:var(--radius-full);font-size:0.85rem;">
-                <svg class="icon" aria-hidden="true" focusable="false"><use href="assets/img/icons.svg#pin"></use></svg>
-                <span><?= htmlspecialchars($sucursalNombre) ?></span>
-            </div>
             <div class="topbar__total-dia" id="total-dia-wrap">
                 <span id="total-dia">Bs. 0.00 (0 ventas)</span>
             </div>
@@ -89,11 +85,14 @@ $jsApp     = 'assets/js/app.js?v=' . (filemtime(__DIR__ . '/assets/js/app.js') ?
             </span>
             <span class="caja__handle-action" aria-hidden="true"></span>
         </button>
-        <div class="caja__header">
+        <div class="caja__header" style="display:flex;justify-content:space-between;align-items:center;">
             <h2 class="caja__title">
                 Caja
                 <span class="caja__badge" id="caja-badge">0</span>
             </h2>
+            <button type="button" class="btn" id="btn-vaciar-carrito" onclick="App.vaciarCarrito()" style="display:none;padding:0.3rem 0.65rem;font-size:0.8rem;color:var(--color-danger);border-color:var(--color-border);" title="Vaciar carrito">
+                Vaciar
+            </button>
         </div>
 
         <div class="caja__items" id="caja-items">
@@ -141,15 +140,15 @@ $jsApp     = 'assets/js/app.js?v=' . (filemtime(__DIR__ . '/assets/js/app.js') ?
 
 <!-- ── Modal Apertura Turno ────────────────────── -->
 <div class="modal-overlay" id="modal-abrir-turno" role="dialog" aria-modal="true" aria-labelledby="titulo-abrir-turno">
-    <div class="modal" style="max-width:400px;text-align:center;">
+    <div class="modal modal--turno-open">
         <div class="modal__header">
             <h3 class="modal__title" id="titulo-abrir-turno">Apertura de Caja</h3>
         </div>
-        <div class="modal__body" style="padding:2rem;">
-            <p style="margin-bottom:1.5rem;color:var(--color-text-dim);">Debes abrir un turno para empezar a vender.</p>
-            <label style="display:block;text-align:left;font-size:0.9rem;margin-bottom:0.5rem;">Fondo Inicial (Bs.)</label>
-            <input type="number" id="turno-monto-apertura" step="0.50" min="0" value="0.00" style="width:100%;padding:0.8rem;font-size:1.2rem;margin-bottom:1.5rem;background:var(--color-surface-2);border:1px solid var(--color-border);color:var(--color-text);border-radius:6px;">
-            <button onclick="App.abrirTurno()" style="width:100%;background:var(--color-success);color:#fff;padding:1rem;border:none;border-radius:6px;font-size:1.1rem;font-weight:bold;cursor:pointer;">
+        <div class="modal__body modal__body--lg-pad">
+            <p class="turno-open__lead">Debes abrir un turno para empezar a vender.</p>
+            <label for="turno-monto-apertura" class="turno-field-label">Fondo Inicial (Bs.)</label>
+            <input type="number" id="turno-monto-apertura" class="turno-input turno-input--open" step="0.50" min="0" value="0.00">
+            <button onclick="App.abrirTurno()" class="turno-submit-btn turno-submit-btn--open">
                 Abrir Turno
             </button>
         </div>
@@ -158,39 +157,49 @@ $jsApp     = 'assets/js/app.js?v=' . (filemtime(__DIR__ . '/assets/js/app.js') ?
 
 <!-- ── Modal Cobro ──────────────────────────────── -->
 <div class="modal-overlay" id="modal-cobro" role="dialog" aria-modal="true" aria-labelledby="titulo-cobro">
-    <div class="modal" style="max-width:450px;">
+    <div class="modal modal--cobro">
         <div class="modal__header">
             <h3 class="modal__title" id="titulo-cobro">Confirmar Cobro</h3>
             <button class="modal__close" onclick="App.cerrarModalCobro()" aria-label="Cerrar cobro"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/img/icons.svg#x"></use></svg></button>
         </div>
-        <div class="modal__body" style="padding:1.5rem;">
-            <div style="font-size:2rem;text-align:center;font-weight:bold;margin-bottom:1.5rem;color:var(--color-primary-ink);">
+        <div class="modal__body modal__body--pad">
+            <div class="cobro-total">
                 Total: Bs. <span id="cobro-total-label">0.00</span>
             </div>
 
-            <div style="display:flex;gap:1rem;margin-bottom:1.5rem;">
-                <label class="btn" style="flex:1;text-align:center;background:var(--color-surface-2);cursor:pointer;">
-                    <input type="radio" name="metodo_pago" value="efectivo" checked onclick="App.togglePagoEfectivo(true)"> Efectivo
+            <div class="cobro-metodos">
+                <label id="label-metodo-efectivo" class="btn cobro-metodo-btn cobro-metodo-btn--active">
+                    <input type="radio" name="metodo_pago" value="efectivo" checked onclick="App.seleccionarMetodoPago('efectivo')"> Efectivo
                 </label>
-                <label class="btn" style="flex:1;text-align:center;background:var(--color-surface-2);cursor:pointer;">
-                    <input type="radio" name="metodo_pago" value="qr" onclick="App.togglePagoEfectivo(false)"> QR
-                </label>
-                <label class="btn" style="flex:1;text-align:center;background:var(--color-surface-2);cursor:pointer;">
-                    <input type="radio" name="metodo_pago" value="tarjeta" onclick="App.togglePagoEfectivo(false)"> Tarjeta
+                <label id="label-metodo-qr" class="btn cobro-metodo-btn">
+                    <input type="radio" name="metodo_pago" value="qr" onclick="App.seleccionarMetodoPago('qr')"> QR
                 </label>
             </div>
 
             <div id="cobro-efectivo-details">
-                <label style="display:block;font-size:0.9rem;margin-bottom:0.5rem;color:var(--color-text-dim);">Efectivo Recibido (Bs.)</label>
-                <input type="number" id="cobro-recibido" step="0.50" min="0" placeholder="0.00" oninput="App.calcularVuelto()" style="width:100%;padding:1rem;font-size:1.5rem;margin-bottom:1rem;background:var(--color-surface-2);border:1px solid var(--color-border);color:var(--color-text);border-radius:6px;text-align:right;">
+                <label for="cobro-recibido" class="cobro-field-label">Efectivo Recibido (Bs.)</label>
+                <div class="cobro-rapidos">
+                    <button type="button" class="btn cobro-rapido-btn" onclick="App.aplicarMontoRapido('exacto')">Exacto</button>
+                    <button type="button" class="btn cobro-rapido-btn" onclick="App.aplicarMontoRapido(10)">10</button>
+                    <button type="button" class="btn cobro-rapido-btn" onclick="App.aplicarMontoRapido(20)">20</button>
+                    <button type="button" class="btn cobro-rapido-btn" onclick="App.aplicarMontoRapido(50)">50</button>
+                    <button type="button" class="btn cobro-rapido-btn" onclick="App.aplicarMontoRapido(100)">100</button>
+                </div>
+                <input type="number" id="cobro-recibido" class="cobro-input" step="0.50" min="0" placeholder="0.00" oninput="App.calcularVuelto()">
 
-                <div style="display:flex;justify-content:space-between;align-items:center;font-size:1.2rem;margin-bottom:1.5rem;padding:1rem;background:var(--color-surface-2);border-radius:6px;">
+                <div class="cobro-cambio-box">
                     <span>Cambio:</span>
-                    <strong id="cobro-cambio" style="color:var(--color-success);">Bs. 0.00</strong>
+                    <strong id="cobro-cambio" class="cobro-cambio-valor">Bs. 0.00</strong>
                 </div>
             </div>
 
-            <button id="btn-confirmar-cobro" onclick="App.procesarVentaConfirmada()" style="width:100%;background:var(--color-primary);color:var(--color-on-primary);padding:1rem;border:none;border-radius:6px;font-size:1.1rem;font-weight:bold;cursor:pointer;">
+            <div id="cobro-qr-details" class="cobro-qr-box">
+                <div id="cobro-qr-canvas" class="cobro-qr-canvas"></div>
+                <div class="cobro-qr-monto-text">Escanea el QR para pagar <span id="cobro-qr-monto">Bs. 0.00</span></div>
+                <div id="cobro-qr-ref" class="cobro-qr-ref"></div>
+            </div>
+
+            <button id="btn-confirmar-cobro" class="cobro-submit-btn" onclick="App.procesarVentaConfirmada()">
                 Confirmar y Registrar Venta
             </button>
         </div>
@@ -199,31 +208,31 @@ $jsApp     = 'assets/js/app.js?v=' . (filemtime(__DIR__ . '/assets/js/app.js') ?
 
 <!-- ── Modal Gestión de Turno (Corte X/Z) ────────── -->
 <div class="modal-overlay" id="modal-gestion-turno" role="dialog" aria-modal="true" aria-labelledby="titulo-gestion-turno">
-    <div class="modal" style="max-width:450px;">
+    <div class="modal modal--turno">
         <div class="modal__header">
             <h3 class="modal__title" id="titulo-gestion-turno">Gestión de Turno</h3>
             <button class="modal__close" onclick="App.cerrarModalGestionTurno()" aria-label="Cerrar gestión de turno"><svg class="icon" aria-hidden="true" focusable="false"><use href="assets/img/icons.svg#x"></use></svg></button>
         </div>
-        <div class="modal__body" style="padding:1.5rem;">
-            <div id="turno-info" style="margin-bottom:1.5rem;line-height:1.6;font-size:0.95rem;">
+        <div class="modal__body modal__body--pad">
+            <div id="turno-info" class="turno-resumen">
                 <!-- Info llenada por JS -->
             </div>
 
-            <div style="margin-bottom:1.5rem;border-top:1px solid var(--color-border);padding-top:1rem;">
-                <h4 style="margin-bottom:0.8rem;color:var(--color-warning);">Registrar Egreso (Gastos Menores)</h4>
-                <div style="display:flex;gap:0.5rem;margin-bottom:0.5rem;">
-                    <input type="number" id="egreso-monto" placeholder="Monto (Bs.)" step="0.50" min="0.50" style="width:30%;padding:0.6rem;background:var(--color-surface-2);border:1px solid var(--color-border);color:var(--color-text);border-radius:6px;">
-                    <input type="text" id="egreso-motivo" placeholder="Motivo (ej. pasajes)" style="flex:1;padding:0.6rem;background:var(--color-surface-2);border:1px solid var(--color-border);color:var(--color-text);border-radius:6px;">
-                    <button onclick="App.registrarEgreso()" class="btn btn--primary">Ok</button>
+            <div class="turno-section">
+                <h4 class="turno-section__title turno-section__title--warning">Registrar Egreso (Gastos Menores)</h4>
+                <div class="turno-egreso-row">
+                    <input type="number" id="egreso-monto" class="turno-egreso-monto" placeholder="Monto (Bs.)" step="0.50" min="0.50">
+                    <input type="text" id="egreso-motivo" class="turno-egreso-motivo" placeholder="Motivo (ej. pasajes)">
+                    <button onclick="App.registrarEgreso()" class="btn btn--primary turno-egreso-btn">Ok</button>
                 </div>
             </div>
 
-            <div style="border-top:1px solid var(--color-border);padding-top:1rem;margin-bottom:1.5rem;">
-                <h4 style="margin-bottom:0.8rem;color:var(--color-danger);">Cierre de Caja (Corte Z)</h4>
-                <label style="display:block;font-size:0.85rem;margin-bottom:0.4rem;color:var(--color-text-dim);">Efectivo contado en caja (Bs.)</label>
-                <input type="number" id="cierre-monto" step="0.50" min="0" placeholder="0.00" style="width:100%;padding:0.8rem;font-size:1.2rem;margin-bottom:1rem;background:var(--color-surface-2);border:1px solid var(--color-border);color:var(--color-text);border-radius:6px;text-align:right;">
+            <div class="turno-section turno-section--cierre">
+                <h4 class="turno-section__title turno-section__title--danger">Cierre de Caja (Corte Z)</h4>
+                <label for="cierre-monto" class="turno-field-label turno-field-label--dim">Efectivo contado en caja (Bs.)</label>
+                <input type="number" id="cierre-monto" class="turno-input turno-input--cierre" step="0.50" min="0" placeholder="0.00">
 
-                <button onclick="App.cerrarTurno()" style="width:100%;background:var(--color-danger);color:#fff;padding:0.8rem;border:none;border-radius:6px;font-size:1rem;font-weight:bold;cursor:pointer;">
+                <button onclick="App.cerrarTurno()" class="turno-submit-btn turno-submit-btn--cierre">
                     Realizar Cierre Definitivo
                 </button>
             </div>
@@ -231,6 +240,7 @@ $jsApp     = 'assets/js/app.js?v=' . (filemtime(__DIR__ . '/assets/js/app.js') ?
     </div>
 </div>
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script src="<?= $jsApp ?>"></script>
 </body>
 </html>

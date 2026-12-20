@@ -67,6 +67,8 @@ patuju/
     ├── ARQUITECTURA.md             # Especificación técnica del sistema
     ├── GUIA_DESPLIEGUE_Y_PRUEBAS.md# Pruebas y despliegue
     ├── ROADMAP.md                  # Plan de evolución por fases
+    ├── INVESTIGACION_WISTUPIKU_SCRAPING.md # Base de scraping y estructura de referencia
+    ├── marketing/                  # Proyecto de web de marketing (separado del POS)
     └── db/                         # Análisis de arquitectura de datos (ANALISIS-SEED, etc.)
 ```
 

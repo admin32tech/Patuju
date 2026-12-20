@@ -179,6 +179,21 @@ final class ActualizarBdTest extends TestCase
         ], $this->asignaciones());
     }
 
+    public function testAddsAnulacionToTipoMovimientoEnum(): void
+    {
+        $this->db()->exec("
+            ALTER TABLE stock_movimientos
+            MODIFY COLUMN tipo_movimiento ENUM('ingreso_lote', 'ajuste_manual', 'venta', 'merma') NOT NULL
+        ");
+
+        $response = $this->runActualizarBd();
+        $this->assertStringContainsString("'anulacion' agregado al ENUM", $response->body);
+
+        $col = $this->row("SHOW COLUMNS FROM stock_movimientos LIKE 'tipo_movimiento'");
+        $this->assertNotNull($col);
+        $this->assertStringContainsString("'anulacion'", (string) $col['Type']);
+    }
+
     private function runActualizarBd(bool $iniciarSesion = true): HttpResponse
     {
         if ($iniciarSesion) {

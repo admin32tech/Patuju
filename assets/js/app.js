@@ -38,6 +38,32 @@ const App = (() => {
     // Iconos SVG del sprite local
     const svgIcon = (name) => `<svg class="icon" aria-hidden="true" focusable="false"><use href="assets/img/icons.svg#${name}"></use></svg>`;
 
+    const IMAGENES_CATALOGO = {
+        1: 'saltena_grande.png',
+        2: 'saltena_grande_especial.png',
+        3: 'saltena_pequena.png',
+        4: 'saltena_pequena_especial.png',
+        5: 'saltena_reventadita.png',
+        6: 'soda_pequena.png',
+        7: 'soda_cola_personal.png',
+        8: 'soda_cola_1l.png',
+        9: 'soda_cola_2l.png',
+        10: 'soda_cola_3l.png',
+        11: 'jugo_del_valle_2l.png',
+        12: 'jugo_del_valle_3l.png',
+        13: 'soda_la_cabana_2l.png',
+        14: 'agua_mineral.png',
+        15: 'jugo_guineo.png',
+        16: 'refresco_papaya.png'
+    };
+    const IMG_VER = '20261212';
+
+    function resolverImagen(p) {
+        const raw = (p.imagen || '').trim();
+        const file = (!raw || raw === 'default.png') ? (IMAGENES_CATALOGO[parseInt(p.id, 10)] || 'default.png') : raw;
+        return `${escapeHtml(file)}?v=${IMG_VER}`;
+    }
+
     // ── Init ──────────────────────────────────
     // Se ha movido más abajo en el archivo para consolidar lógicas de turno.
 
@@ -122,11 +148,11 @@ const App = (() => {
                             <div class="producto-card ${stockAgotado ? 'agotado' : ''}" data-id="${p.id}" data-nombre="${escapeHtml(p.nombre)}" data-precio="${p.precio}" data-stock="${stock}">
                                 ${stockHtml}
                                 <img class="producto-card__img"
-                                     src="assets/img/${escapeHtml(p.imagen)}"
+                                     src="assets/img/${resolverImagen(p)}"
                                      alt="${escapeHtml(p.nombre)}"
                                      loading="lazy"
-                                     onerror="this.src='assets/img/default.png'"
-                                     ${stockAgotado ? 'style="opacity:0.4;grayscale:1;"' : ''}>
+                                     onerror="this.onerror=null;this.src='assets/img/default.png'"
+                                     ${stockAgotado ? 'style="opacity:0.4;filter:grayscale(1);"' : ''}>
                                 <div class="producto-card__body">
                                     <div class="producto-card__nombre">${escapeHtml(p.nombre)}</div>
                                     <div class="producto-card__precio">${parseFloat(p.precio).toFixed(2)}</div>
@@ -205,6 +231,7 @@ const App = (() => {
         const badgeMobileEl = $('#caja-badge-mobile');
         const btnCobrar = $('#btn-cobrar');
         const btnCobrarPrint = $('#btn-cobrar-imprimir');
+        const btnVaciar = $('#btn-vaciar-carrito');
 
         if (!container) return;
 
@@ -221,8 +248,10 @@ const App = (() => {
             if (badgeMobileEl) badgeMobileEl.textContent = '0';
             if (btnCobrar) btnCobrar.disabled = true;
             if (btnCobrarPrint) btnCobrarPrint.disabled = true;
+            if (btnVaciar) btnVaciar.style.display = 'none';
             return;
         }
+        if (btnVaciar) btnVaciar.style.display = 'inline-flex';
 
         let total = 0;
         let totalItems = 0;
@@ -411,19 +440,27 @@ const App = (() => {
 
     // ── Proceso de Cobro (Fase 2) ─────────────────────────────
     let imprimirPendiente = false;
+    let montoRapidoIniciado = false;
+
+    function vaciarCarrito() {
+        if (carrito.length === 0) return;
+        carrito = [];
+        renderCarrito();
+    }
 
     function registrarVenta(imprimir = false) {
         if (carrito.length === 0) return;
         if (!turnoActual) return toast('Debes abrir un turno primero', 'error');
 
         imprimirPendiente = imprimir;
+        montoRapidoIniciado = false;
         const total = parseFloat($('#caja-total').textContent);
         $('#cobro-total-label').textContent = total.toFixed(2);
 
         // Reset modal a efectivo por defecto
         const radioEf = document.querySelector('input[name="metodo_pago"][value="efectivo"]');
         if (radioEf) radioEf.checked = true;
-        togglePagoEfectivo(true);
+        seleccionarMetodoPago('efectivo');
 
         // Pre-llenar exacto para cobro rápido
         const recibidoInput = $('#cobro-recibido');
@@ -444,6 +481,78 @@ const App = (() => {
         if (details) {
             details.style.display = show ? 'block' : 'none';
         }
+    }
+
+    function seleccionarMetodoPago(metodo) {
+        const esEfectivo = metodo === 'efectivo';
+        togglePagoEfectivo(esEfectivo);
+
+        const qrDetails = $('#cobro-qr-details');
+        if (qrDetails) {
+            qrDetails.style.display = metodo === 'qr' ? 'block' : 'none';
+        }
+
+        const lblEf = $('#label-metodo-efectivo');
+        const lblQr = $('#label-metodo-qr');
+        if (lblEf) {
+            lblEf.style.borderColor = esEfectivo ? 'var(--color-primary)' : 'transparent';
+            lblEf.style.fontWeight = esEfectivo ? '600' : 'normal';
+        }
+        if (lblQr) {
+            lblQr.style.borderColor = metodo === 'qr' ? 'var(--color-primary)' : 'transparent';
+            lblQr.style.fontWeight = metodo === 'qr' ? '600' : 'normal';
+        }
+
+        if (metodo === 'qr') {
+            generarQR();
+        }
+    }
+
+    function aplicarMontoRapido(valor) {
+        const recibidoInput = $('#cobro-recibido');
+        if (!recibidoInput) return;
+
+        if (valor === 'exacto') {
+            const total = parseFloat($('#caja-total').textContent) || 0;
+            recibidoInput.value = total.toFixed(2);
+            montoRapidoIniciado = false;
+        } else {
+            const actual = montoRapidoIniciado ? (parseFloat(recibidoInput.value) || 0) : 0;
+            recibidoInput.value = (actual + valor).toFixed(2);
+            montoRapidoIniciado = true;
+        }
+        calcularVuelto();
+    }
+
+    function generarQR() {
+        const container = $('#cobro-qr-canvas');
+        if (!container) return;
+
+        const total = (parseFloat($('#caja-total').textContent) || 0).toFixed(2);
+        const sucursal = document.body.dataset.sucursalNombre || 'Principal';
+        const ref = 'PATUJU-' + Date.now().toString().slice(-6);
+        const payload = `PATUJU|SUC:${sucursal}|MONTO:${total}|REF:${ref}`;
+
+        const montoEl = $('#cobro-qr-monto');
+        if (montoEl) montoEl.textContent = 'Bs. ' + total;
+
+        const refEl = $('#cobro-qr-ref');
+        if (refEl) refEl.textContent = 'Ref: ' + ref;
+
+        container.innerHTML = '';
+        if (typeof QRCode === 'undefined') {
+            container.innerHTML = '<span style="color:#dc2626;font-size:0.85rem;">No se pudo cargar el generador QR.</span>';
+            return;
+        }
+
+        new QRCode(container, {
+            text: payload,
+            width: 180,
+            height: 180,
+            colorDark: '#000000',
+            colorLight: '#ffffff',
+            correctLevel: QRCode.CorrectLevel.M
+        });
     }
 
     function calcularVuelto() {
@@ -553,7 +662,7 @@ const App = (() => {
             cajaBackdrop.addEventListener('click', () => setCarritoAbierto(false));
         }
 
-        // Tecla ESC
+        // Tecla ESC y Enter en modal cobro
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 if ($('#modal-abrir-turno').classList.contains('active')) return;
@@ -561,6 +670,12 @@ const App = (() => {
                 cerrarModal();
                 cerrarModalCobro();
                 cerrarModalGestionTurno();
+            } else if (e.key === 'Enter' && $('#modal-cobro').classList.contains('active')) {
+                const btn = $('#btn-confirmar-cobro');
+                if (btn && !btn.disabled) {
+                    e.preventDefault();
+                    procesarVentaConfirmada();
+                }
             }
         });
     }
@@ -657,6 +772,52 @@ const App = (() => {
     }
 
     // ── Ver Historial ─────────────────────────
+    let historialVentas = [];
+
+    function reimprimirVenta(ventaId) {
+        const v = historialVentas.find(item => Number(item.id) === Number(ventaId));
+        if (!v) return toast('Venta no encontrada', 'error');
+
+        const items = (v.detalle || []).map(d => ({
+            nombre: d.producto_nombre,
+            cantidad: Number(d.cantidad),
+            precio: d.precio_unitario ? parseFloat(d.precio_unitario) : (parseFloat(d.subtotal || 0) / Math.max(1, Number(d.cantidad)))
+        }));
+
+        imprimirTicket(
+            v.id,
+            items,
+            parseFloat(v.total),
+            v.sucursal_nombre || document.body.dataset.sucursalNombre || 'Principal',
+            v.metodo_pago || 'efectivo',
+            parseFloat(v.monto_recibido || v.total),
+            parseFloat(v.cambio || 0)
+        );
+    }
+
+    async function anularVenta(ventaId) {
+        if (!confirm(`¿Anular la venta #${ventaId}? Se devolverá el stock al inventario.`)) return;
+
+        try {
+            const res = await fetch('ajax/anular_venta.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ venta_id: ventaId })
+            });
+            const data = await res.json();
+            if (data.success) {
+                toast(data.mensaje || 'Venta anulada', 'success');
+                verHistorial();
+                cargarTotalDia();
+                cargarProductos();
+            } else {
+                toast(data.error || 'No se pudo anular la venta', 'error');
+            }
+        } catch (err) {
+            toast('Error de conexión al anular', 'error');
+        }
+    }
+
     async function verHistorial() {
         // Con el turno bloqueado el modal quedaría oculto tras Apertura de Caja
         if (document.body.classList.contains('turno-bloqueado')) {
@@ -684,6 +845,7 @@ const App = (() => {
             if (!data.success) {
                 body.innerHTML = `<p style="color:var(--color-danger);text-align:center;padding:2rem;">${escapeHtml(data.error || 'No se pudo cargar el historial')}</p>`;
             } else if (data.data.length > 0) {
+                historialVentas = data.data;
                 let html = data.data.length >= LIMITE_HISTORIAL
                     ? `<p style="color:var(--color-text-muted);font-size:0.85rem;margin-bottom:0.75rem;">Se muestran las últimas ${LIMITE_HISTORIAL} ventas de hoy.</p>`
                     : '';
@@ -696,6 +858,7 @@ const App = (() => {
                                 <th>Sucursal</th>
                                 <th>Detalle</th>
                                 <th>Total</th>
+                                <th>Acciones</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -717,6 +880,10 @@ const App = (() => {
                             <td>${escapeHtml(v.sucursal_nombre || v.sucursal_id)}</td>
                             <td class="history-table__detalle">${detalle}</td>
                             <td class="history-table__total">Bs. ${v.total}</td>
+                            <td style="white-space:nowrap;display:flex;gap:0.35rem;">
+                                <button type="button" class="btn" onclick="App.reimprimirVenta(${v.id})" style="padding:0.25rem 0.5rem;font-size:0.78rem;" title="Reimprimir ticket">Reimprimir</button>
+                                <button type="button" class="btn" onclick="App.anularVenta(${v.id})" style="padding:0.25rem 0.5rem;font-size:0.78rem;color:var(--color-danger);" title="Anular venta">Anular</button>
+                            </td>
                         </tr>
                     `;
                 });
@@ -792,6 +959,9 @@ const App = (() => {
         registrarVenta,
         procesarVentaConfirmada,
         togglePagoEfectivo,
+        seleccionarMetodoPago,
+        aplicarMontoRapido,
+        vaciarCarrito,
         calcularVuelto,
         cerrarModalCobro,
         abrirTurno,
@@ -800,6 +970,8 @@ const App = (() => {
         registrarEgreso,
         cerrarTurno,
         verHistorial,
+        reimprimirVenta,
+        anularVenta,
         cerrarModal,
         toggleCarrito,
         toast

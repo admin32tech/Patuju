@@ -47,13 +47,23 @@ html {
         min-height: calc(100svh / var(--ui-zoom));
     }
 
-    @media (max-width: 900px) {
+    @media (min-width: 769px) and (max-width: 900px) {
         html .caja {
-            max-height: calc(45vh / var(--ui-zoom));
+            max-height: calc(44vh / var(--ui-zoom));
+            max-height: calc(44dvh / var(--ui-zoom));
         }
     }
 
     @media (max-width: 768px) {
+        html .caja {
+            height: min(calc(86dvh / var(--ui-zoom)), 620px);
+            max-height: calc(86dvh / var(--ui-zoom));
+        }
+
+        html .modal {
+            max-height: calc(90dvh / var(--ui-zoom));
+        }
+
         html .nav-links {
             height: calc(100vh / var(--ui-zoom) - 70px);
         }

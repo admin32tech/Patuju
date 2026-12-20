@@ -222,6 +222,9 @@ $jsEncargado = 'assets/js/encargado.js?v=' . (filemtime(__DIR__ . '/assets/js/en
                             Tabla
                         </button>
                     </div>
+                    <button type="button" id="btn-filtro-stock-bajo" class="btn" onclick="Encargado.toggleSoloStockBajo()" style="padding: 0.4rem 0.75rem; font-size: 0.8rem; background: var(--color-surface-2); border: 1px solid var(--color-border); color: var(--color-text-muted); border-radius: var(--radius-md);">
+                        Solo stock bajo
+                    </button>
                     <input type="text" id="buscador-stock" placeholder="Buscar producto..." style="background: var(--color-surface-2); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 0.45rem 0.75rem; color: var(--color-text); width: 180px;" oninput="Encargado.filtrarTabla()">
                 </div>
             </div>
@@ -435,6 +438,8 @@ $jsEncargado = 'assets/js/encargado.js?v=' . (filemtime(__DIR__ . '/assets/js/en
                     </button>
                 </div>
             </div>
+
+            <div id="comparativo-sucursales-wrap" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-bottom: 1.5rem;"></div>
 
             <div id="tab-content-analytics">
                 <div class="filter-bar" style="margin-bottom: 1rem;">

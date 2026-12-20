@@ -23,7 +23,7 @@ $nota  = isset($input['nota']) ? trim($input['nota']) : '';
 
 // Método de pago y validaciones
 $metodo_pago = $input['metodo_pago'] ?? 'efectivo';
-if (!in_array($metodo_pago, ['efectivo', 'qr', 'tarjeta'], true)) {
+if (!in_array($metodo_pago, ['efectivo', 'qr'], true)) {
     $metodo_pago = 'efectivo';
 }
 
@@ -126,7 +126,7 @@ try {
         }
         $cambio = round($monto_recibido - $total, 2);
     } else {
-        // QR o Tarjeta
+        // QR
         $monto_recibido = $total;
         $cambio = 0.00;
     }

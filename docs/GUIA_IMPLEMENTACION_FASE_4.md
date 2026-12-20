@@ -3,6 +3,7 @@
 **Fecha:** 2026-11-10
 **Acompaña a:** [PLAN_FASE_4_PWA_OFFLINE.md](PLAN_FASE_4_PWA_OFFLINE.md). El plan dice **qué** se construye y por qué; esta guía dice **cómo**, archivo por archivo y función por función.
 **Estado del código:** al escribir esta guía no hay nada de la Fase 4 implementado (no existen `sw.php`, `manifest.webmanifest` ni `assets/js/pwa/`). Todo lo que sigue es trabajo por hacer.
+**Revisada:** 2026-12-13 (previa revisión 2026-11-15 contra `3ddfa39`). Cambios de la revisión 2026-12-13: se localiza `qrcode.min.js` (sin CDN), se alinea el cobro offline a Efectivo/QR y al nuevo historial con "Anular"/"Reimprimir", se versiona la precarga de imágenes con `?v=`, se renumeran las migraciones a pasos 11–13, se corrigen cookie persistente de 12 h en Android, protección contra portales cautivos (200 HTML), compatibilidad con Chrome Android antiguo (`AbortController` y fallback de UUID), autorización en `ventaPorUuid()`, prefijo de equipo en folios (`P-A3-0001`), teclado virtual Android y prevención de reintento inmediato tras 401/5xx.
 
 Si esta guía y el plan se contradicen en una regla de negocio, manda el plan. Si se contradicen en un detalle técnico, manda esta guía.
 
@@ -59,17 +60,24 @@ Si esta guía y el plan se contradicen en una regla de negocio, manda el plan. S
 
 ### 1.4 Orden de carga de scripts en `index.php`
 
-```html
-<script src="assets/js/pwa/reglas.js"></script>
-<script src="assets/js/pwa/db.js"></script>
-<script src="assets/js/pwa/conexion.js"></script>
-<script src="assets/js/pwa/cola.js"></script>
-<script src="assets/js/pwa/sync.js"></script>
-<script src="assets/js/pwa/pwa.js"></script>
-<script src="assets/js/app.js"></script>
+`index.php` ya versiona `styles.css`, `zoom.css` y `app.js` con `?v=<fecha de modificación>` (variables `$cssStyles`, `$cssZoom`, `$jsApp`). Los scripts nuevos siguen la misma regla. Para no sumar seis variables, reemplazar las tres actuales por una función al inicio de `index.php`:
+
+```php
+// Cache-busting: versión por filemtime para evitar caché de assets antiguos
+$asset = fn(string $ruta): string => $ruta . '?v=' . (filemtime(__DIR__ . '/' . $ruta) ?: 1);
 ```
 
-`app.js` va al final porque usa a todos los demás.
+```php
+<script src="<?= $asset('assets/js/vendor/qrcode.min.js') ?>"></script>
+<?php foreach (['reglas', 'db', 'conexion', 'cola', 'sync', 'pwa'] as $modulo): ?>
+<script src="<?= $asset("assets/js/pwa/$modulo.js") ?>"></script>
+<?php endforeach; ?>
+<script src="<?= $asset('assets/js/app.js') ?>"></script>
+```
+
+`app.js` va al final porque usa a todos los demás. En `login.php`, `pwa.js` se carga con la misma función.
+
+**Por qué importa el `?v=`:** la página guardada para abrir sin conexión nombra la versión exacta de cada archivo que necesita. El Service Worker guarda cada archivo bajo esa URL completa, así que la página y sus archivos siempre son de la misma versión, con o sin red (ver 4.3).
 
 ---
 
@@ -86,7 +94,10 @@ Catálogo completo de lo que hay que escribir o modificar. La columna **Bloque**
 | `totalCentavos(items)` | Suma `precio_centavos × cantidad` de un carrito. | 4.2 |
 | `cambioCentavos(total, recibido)` | Vuelto; `null` si lo recibido no alcanza. | 4.3 |
 | `esUuid(texto)` | Valida el formato UUID v4. | 4.2 |
-| `siguienteFolio(secuencia, fecha)` | Devuelve `{ folio: "P-0007", secuencia }`; reinicia el contador cada día. | 4.3 |
+| `generarUuid()` | Genera UUID v4 (`crypto.randomUUID()` con fallback `crypto.getRandomValues()` para Chrome Android < 92 o pruebas LAN). | 4.2 |
+| `fetchConTimeout(url, opts, ms)` | `fetch()` con `AbortController` + `setTimeout` (compatible con Chrome Android < 103 donde `AbortSignal.timeout` no existe). | 4.2 |
+| `prefijoEquipo(dispositivoId)` | Devuelve 2 caracteres hex en mayúsculas del `dispositivo_id` (p. ej. `"A3"`) para evitar folios repetidos entre dos equipos de una misma sucursal. | 4.3 |
+| `siguienteFolio(secuencia, fecha, prefijo)` | Devuelve `{ folio: "P-A3-0007", secuencia }`; reinicia el contador cada día. | 4.3 |
 | `intervaloLatido(fallosSeguidos, enLinea)` | Milisegundos hasta el próximo ping (30 s en línea; 5 → 10 → 20 → 30 s sin conexión). | 4.2 |
 | `siguienteConexion(estado, evento)` | Máquina de estados de la conexión con histéresis. | 4.2 |
 | `derivarIndicador(datos)` | Decide qué muestra el indicador (estado, texto, icono, tono) a partir de conexión y cola. | 4.2 |
@@ -145,10 +156,9 @@ Catálogo completo de lo que hay que escribir o modificar. La columna **Bloque**
 
 | Función | Qué hace | Bloque |
 |---|---|---|
-| `registrar()` | Registra `sw.php` y vigila si hay una versión nueva en espera. | 4.1 |
+| `registrar()` | Registra `sw.php`. | 4.1 |
 | `puedeInstalar()` / `instalar()` | Guarda `beforeinstallprompt` y lo muestra cuando el usuario lo pide. | 4.1 |
 | `estaInstalada()` | `true` si corre en modo `standalone`. | 4.1 |
-| `hayVersionNueva()` / `actualizar()` | Activa el SW en espera (`SKIP_WAITING`) y recarga una vez. | 4.1 |
 | `cerrarSesion()` | Pide al SW borrar la copia de `index.php` y luego navega a `logout.php`. | 4.1 |
 
 ### 2.7 `sw.php` — Service Worker
@@ -156,12 +166,12 @@ Catálogo completo de lo que hay que escribir o modificar. La columna **Bloque**
 | Función | Qué hace | Bloque |
 |---|---|---|
 | manejador `install` | Precarga el armazón. | 4.1 |
-| manejador `activate` | Borra cachés de versiones anteriores. | 4.1 |
+| manejador `activate` | Toma el control de la página abierta en la primera instalación. | 4.1 |
 | manejador `fetch` | Decide la estrategia por tipo de petición. | 4.1 |
 | `paginaCaja(req)` | Red primero (4 s) → copia guardada → `offline.html`. | 4.1 |
-| `delArmazon(req)` | Sirve del precache. | 4.1 |
+| `estatico(req)` | Sirve de la caché el archivo exacto (`?v=` incluido); si no está, lo trae y lo guarda; sin red, la versión que haya. | 4.1 |
 | `imagenProducto(req)` | Caché primero para fotos de productos. | 4.2 |
-| manejador `message` | `SKIP_WAITING`, `CERRAR_SESION`, `PRECARGAR_IMAGENES`. | 4.1 / 4.2 |
+| manejador `message` | `CERRAR_SESION`, `PRECARGAR_IMAGENES`. | 4.1 / 4.2 |
 | manejador `sync` | Envía la cola con la app cerrada (`patuju-ventas`). | 4.4 |
 
 ### 2.8 `assets/js/app.js` — global `App` (existente)
@@ -205,8 +215,9 @@ Catálogo completo de lo que hay que escribir o modificar. La columna **Bloque**
 | `ajax/incidencias.php` | Lista incidencias y las marca revisadas. | 4.5 |
 | `ajax/historial.php` | Añade `origen`, `folio_offline`, `incidencias` a cada venta. | 4.5 |
 | `ajax/turno_caja.php` (`?abiertos=1`) | Añade `ultimo_contacto_at` y `pendientes_reportados`. | 4.5 |
-| `config/auth.php` | `session.gc_maxlifetime` de 12 h. | 4.0 |
-| `actualizar_bd.php` | Pasos 10 (uuid), 11 (columnas offline y contacto), 12 (incidencias). | 4.0 / 4.4 |
+| `config/auth.php` | `session.gc_maxlifetime` y cookie `lifetime` de 12 h (`43200`); usado también desde `login.php`. | 4.0 |
+| `actualizar_bd.php` | Pasos **11** (uuid + verificación de `'anulacion'` en `stock_movimientos`), **12** (columnas offline y contacto), **13** (incidencias). El paso 10 ya corresponde a imágenes del catálogo base. | 4.0 / 4.4 |
+| `ajax/anular_venta.php` | Bloquear anulación de ventas cuyo turno ya esté cerrado (en línea; sin conexión el botón queda deshabilitado). | 4.4 |
 | `sw.php` | Sirve el Service Worker con versión calculada. | 4.1 |
 
 ### 2.10 Funciones existentes que se reutilizan tal cual
@@ -217,7 +228,7 @@ Catálogo completo de lo que hay que escribir o modificar. La columna **Bloque**
 
 ## 3. Bloque 4.0 — Preparación
 
-### 3.1 Fuente local
+### 3.1 Fuente y generador QR locales (cero recursos externos en Caja)
 
 1. Descargar Inter variable (licencia OFL) y guardarla como `assets/fonts/inter-var.woff2`.
 2. En `assets/css/styles.css`, reemplazar la línea 6 (`@import url('https://fonts.googleapis.com/…')`) por:
@@ -232,13 +243,14 @@ Catálogo completo de lo que hay que escribir o modificar. La columna **Bloque**
 }
 ```
 
-3. No tocar `assets/css/landing.css`.
+3. Descargar `qrcode.min.js` (qrcodejs 1.0.0, licencia MIT) en `assets/js/vendor/qrcode.min.js` y reemplazar en `index.php` (línea 243) el `<script src="https://cdnjs.cloudflare.com/...">` por `<script src="<?= $asset('assets/js/vendor/qrcode.min.js') ?>"></script>`.
+4. No tocar `assets/css/landing.css`.
 
-**Verificar:** DevTools → Network, filtrar "font": la única petición es a `assets/fonts/`. Bloquear `fonts.googleapis.com` y recargar: la caja se ve igual.
+**Verificar:** DevTools → Network, filtrar "font" y "script": ninguna petición sale fuera del dominio propio. Bloquear `fonts.googleapis.com` y `cdnjs.cloudflare.com` y recargar: la caja y el QR funcionan igual.
 
 ### 3.2 Datos del usuario en `index.php`
 
-En el `<body>` (línea 33), agregar:
+En el `<body>` (línea 39), agregar:
 
 ```php
 data-usuario-id="<?= (int) $_SESSION['usuario_id'] ?>"
@@ -247,14 +259,26 @@ data-usuario-nombre="<?= htmlspecialchars($_SESSION['usuario_nombre'] ?? '') ?>"
 
 `refrescarSesionDesdeBD()` ya mantiene `$_SESSION['usuario_nombre']` al día.
 
-### 3.3 Duración de la sesión
+### 3.3 Duración de la sesión y persistencia en Android
 
-En `config/auth.php`, **antes** de `session_set_cookie_params()`:
+En `config/auth.php`, **antes** de `session_set_cookie_params()` (y actualizar `'lifetime'` de `0` a `43200`):
 
 ```php
-// Un turno completo: la caja no debe perder la sesión por estar quieta (el valor por defecto de PHP son 24 min)
-ini_set('session.gc_maxlifetime', '43200');
+// Un turno completo (12 h): evita expiración por inactividad (24 min por defecto)
+// y mantiene la cookie si Android cierra la PWA por memoria baja o se reinicia el equipo.
+$sessionTtl = 43200;
+ini_set('session.gc_maxlifetime', (string) $sessionTtl);
+session_set_cookie_params([
+    'lifetime' => $sessionTtl,
+    'path'     => '/',
+    'domain'   => '',
+    'secure'   => $secureFlag,
+    'httponly' => true,
+    'samesite' => 'Strict',
+]);
 ```
+
+Además, en `login.php` reemplazar `session_start();` (línea 2) por `require_once __DIR__ . '/config/auth.php';` para que la cookie de sesión creada al abrir `login.php` herede exactamente los mismos parámetros (`lifetime`, `httponly`, `samesite`).
 
 En hosting compartido el recolector de otra aplicación puede borrar sesiones si comparten carpeta. Dejar anotado en `GUIA_DESPLIEGUE_Y_PRUEBAS.md` que producción use una carpeta de sesiones propia (`session.save_path`).
 
@@ -334,8 +358,10 @@ function registrarVenta(PDO $db, array $sesion, array $input): array
         throw new VentaError('La venta sin conexión necesita identificador', 422);
     }
 
-    // Idempotencia: la misma venta nunca se registra dos veces
+    // Idempotencia: la misma venta nunca se registra dos veces, pero solo se devuelve
+    // si la sesión tiene permiso sobre esa venta (mismo cajero+sucursal, o admin/encargado de esa sucursal)
     if ($uuid !== null && ($existente = ventaPorUuid($db, $uuid))) {
+        asegurarPermisoSobreVentaExistente($sesion, $existente);
         return respuestaDeVenta($db, (int) $existente['id'], true);
     }
 
@@ -347,9 +373,21 @@ function registrarVenta(PDO $db, array $sesion, array $input): array
         if ($db->inTransaction()) $db->rollBack();
         // 1062: otra petición con el mismo uuid ganó la carrera
         if ($uuid !== null && (int) ($e->errorInfo[1] ?? 0) === 1062 && ($existente = ventaPorUuid($db, $uuid))) {
+            asegurarPermisoSobreVentaExistente($sesion, $existente);
             return respuestaDeVenta($db, (int) $existente['id'], true);
         }
         throw $e;
+    }
+}
+
+function asegurarPermisoSobreVentaExistente(array $sesion, array $venta): void
+{
+    $mismoDueno = ((int) $venta['usuario_id'] === $sesion['usuario_id'])
+               && ((int) $venta['sucursal_id'] === $sesion['sucursal_id']);
+    $esSupervisor = $sesion['rol'] === 'admin'
+                 || ($sesion['rol'] === 'encargado' && puede('cerrar_turno', (int) $venta['sucursal_id']));
+    if (!$mismoDueno && !$esSupervisor) {
+        throw new VentaError('Esta venta pertenece a otro cajero', 409, 'otra_sesion');
     }
 }
 ```
@@ -390,9 +428,12 @@ try {
 
 > El `catch (Throwable)` final responde 500 a propósito: el cliente trata un 5xx como "reintentar", y un 4xx como respuesta definitiva. Hoy todo error sale como 400; un fallo de base de datos no debe hacer que una venta offline se marque como rechazada.
 
-### 3.6 Base de datos — paso 10
+### 3.6 Base de datos — paso 11
 
-`database/schema.sql`, tabla `ventas`: agregar la columna después de `turno_id` y el índice único.
+*(El paso 10 de `actualizar_bd.php` ya existe para asignar imágenes realistas al catálogo base.)*
+
+`database/schema.sql`:
+1. En la tabla `ventas`, agregar la columna después de `turno_id` y el índice único:
 
 ```sql
 uuid_cliente    CHAR(36) NULL COMMENT 'Identificador generado en la caja (idempotencia)',
@@ -400,10 +441,16 @@ uuid_cliente    CHAR(36) NULL COMMENT 'Identificador generado en la caja (idempo
 UNIQUE KEY uq_ventas_uuid (uuid_cliente),
 ```
 
-`actualizar_bd.php`, después del paso 9 y con el mismo estilo que el paso 1:
+2. En la tabla `stock_movimientos`, asegurar que `tipo_movimiento` incluya `'anulacion'` (requerido por `ajax/anular_venta.php`):
+
+```sql
+tipo_movimiento ENUM('ingreso_lote', 'ajuste_manual', 'venta', 'merma', 'anulacion') NOT NULL,
+```
+
+`actualizar_bd.php`, después del paso 10:
 
 ```php
-// 10. Identificador de venta generado en la caja (idempotencia)
+// 11. Identificador de venta generado en la caja (idempotencia) + tipo 'anulacion' en stock_movimientos
 echo "<p>Verificando columna <b>uuid_cliente</b> en ventas...</p>";
 if ($db->query("SHOW COLUMNS FROM ventas LIKE 'uuid_cliente'")->rowCount() == 0) {
     $db->exec("ALTER TABLE ventas ADD COLUMN uuid_cliente CHAR(36) NULL COMMENT 'Identificador generado en la caja (idempotencia)' AFTER turno_id");
@@ -411,6 +458,12 @@ if ($db->query("SHOW COLUMNS FROM ventas LIKE 'uuid_cliente'")->rowCount() == 0)
     echo "<p style='color:green;'>Columna 'uuid_cliente' agregada.</p>";
 } else {
     echo "<p style='color:gray;'>La columna 'uuid_cliente' ya existe.</p>";
+}
+
+$colMov = $db->query("SHOW COLUMNS FROM stock_movimientos LIKE 'tipo_movimiento'")->fetch();
+if ($colMov && strpos((string) ($colMov['Type'] ?? ''), "'anulacion'") === false) {
+    $db->exec("ALTER TABLE stock_movimientos MODIFY COLUMN tipo_movimiento ENUM('ingreso_lote', 'ajuste_manual', 'venta', 'merma', 'anulacion') NOT NULL");
+    echo "<p style='color:green;'>Tipo 'anulacion' habilitado en stock_movimientos.</p>";
 }
 ```
 
@@ -433,9 +486,9 @@ Un índice único admite muchas filas con `NULL`, así que las ventas anteriores
 
 `admin.js` y `encargado.js` conservan su redirección actual: esos paneles no guardan nada en el equipo.
 
-**UUID:** una variable de módulo `uuidVentaEnCurso`. Se asigna con `crypto.randomUUID()` en `registrarVenta()` (al abrir el modal de cobro) y se limpia solo cuando la venta termina (éxito en línea o guardada en el equipo). Si el cajero reintenta el mismo cobro tras un error de red, viaja el **mismo** UUID; ese es todo el sentido.
+**UUID (con fallback para Chrome Android antiguo):** una variable de módulo `uuidVentaEnCurso`. Se asigna al abrir el modal de cobro en `registrarVenta()` usando `PatujuReglas.generarUuid()` (en 4.0, un helper local equivalente con `crypto.randomUUID()` y fallback `crypto.getRandomValues()`) y se limpia solo cuando la venta termina (éxito en línea o guardada en el equipo). Si el cajero reintenta el mismo cobro tras un error de red, viaja el **mismo** UUID; ese es todo el sentido.
 
-**`mostrarSesionVencida()`:** modal nuevo `#modal-sesion` (misma estructura `.modal-overlay` que los demás, con `role="dialog"` y `aria-labelledby`). Texto: "Tu sesión venció. Inicia sesión para seguir." Botón: "Iniciar sesión" → `login.php`. En 4.4 el texto incluye las ventas por enviar.
+**`mostrarSesionVencida()`:** modal nuevo `#modal-sesion` (misma estructura `.modal-overlay` que los demás, con `role="dialog"` y `aria-labelledby`). Texto: "Tu sesión venció. Inicia sesión para seguir." Botón: "Iniciar sesión" → `login.php`. Si `#modal-cobro` está abierto cuando llega el evento `patuju:sesion-vencida`, se marca una bandera `sesionVencidaPendiente = true` y el modal se muestra recién al cerrarse `#modal-cobro` (nunca tapa un cobro en curso). En 4.4 el texto incluye las ventas por enviar.
 
 ### 3.8 Iconos
 
@@ -485,6 +538,7 @@ protected function sellWith(array $extra, array $items, float $cash, string $use
 | `testUuidMalFormadoResponde422` | `uuid: 'abc'` → 422, sin ventas. |
 | `testSinUuidFuncionaComoAntes` | Sin UUID → 200; `uuid_cliente` es `NULL`. |
 | `testUuidSeGuardaEnMinusculas` | Enviar en mayúsculas y repetir en minúsculas → una sola venta. |
+| `testMismoUuidDesdeOtroCajeroResponde409` | El cajero de otra sucursal reenvía el mismo UUID → 409 `otra_sesion`, sin exponer datos de la venta original. |
 
 `tests/Integration/PingTest.php`: sin sesión → 401; con sesión y sin turno → `turno_id` nulo; con turno → su id; usuario desactivado → 401.
 
@@ -562,7 +616,8 @@ En el `<head>` de `index.php` y `login.php` (no en `landing.php`):
 header('Content-Type: application/javascript; charset=utf-8');
 header('Cache-Control: no-cache');
 
-$env = file_exists(__DIR__ . '/.env') ? (parse_ini_file(__DIR__ . '/.env') ?: []) : [];
+$envFile = getenv('PATUJU_ENV_FILE') ?: __DIR__ . '/.env';
+$env = file_exists($envFile) ? (parse_ini_file($envFile) ?: []) : [];
 if (($env['PWA_ENABLED'] ?? '1') === '0') {
     // Interruptor de emergencia: este SW se desinstala y recarga las pestañas abiertas
     echo "self.addEventListener('install',()=>self.skipWaiting());"
@@ -574,7 +629,8 @@ if (($env['PWA_ENABLED'] ?? '1') === '0') {
 }
 
 $armazon = [
-    'assets/css/styles.css',
+    'assets/css/styles.css', 'assets/css/zoom.css',
+    'assets/js/vendor/qrcode.min.js',
     'assets/js/app.js',
     'assets/js/pwa/reglas.js', 'assets/js/pwa/db.js', 'assets/js/pwa/conexion.js',
     'assets/js/pwa/cola.js', 'assets/js/pwa/sync.js', 'assets/js/pwa/pwa.js',
@@ -590,24 +646,20 @@ $version = substr(sha1(implode('|', array_map(
 ?>
 const VERSION = <?= json_encode($version) ?>;
 const ARMAZON = <?= json_encode($armazon) ?>;
-const CACHE_ARMAZON  = 'patuju-armazon-' + VERSION;
+const CACHE_ESTATICOS = 'patuju-estaticos';
 const CACHE_PAGINAS  = 'patuju-paginas';
 const CACHE_IMAGENES = 'patuju-imagenes';
 const BASE = new URL('./', self.location).pathname;      // "/patuju/" en XAMPP, "/" en producción
 const SOLO_RED = ['login.php', 'encargado.php', 'admin.php', 'logout.php', 'actualizar_bd.php'];
 
 self.addEventListener('install', (e) => {
-    e.waitUntil(caches.open(CACHE_ARMAZON).then((c) => c.addAll(ARMAZON)));
-    // Sin skipWaiting: la versión nueva espera a que el cajero toque "Actualizar"
+    // Copia base sin "?v=": garantiza que la caja abra sin red desde la primera instalación
+    e.waitUntil(caches.open(CACHE_ESTATICOS).then((c) => c.addAll(ARMAZON)));
+    // Sin skipWaiting: un SW nuevo toma el control la próxima vez que se abra la caja
 });
 
 self.addEventListener('activate', (e) => {
-    e.waitUntil((async () => {
-        for (const k of await caches.keys()) {
-            if (k.startsWith('patuju-armazon-') && k !== CACHE_ARMAZON) await caches.delete(k);
-        }
-        await self.clients.claim();
-    })());
+    e.waitUntil(self.clients.claim());
 });
 
 self.addEventListener('fetch', (e) => {
@@ -624,7 +676,7 @@ self.addEventListener('fetch', (e) => {
         if (SOLO_RED.includes(ruta)) return e.respondWith(fetch(req).catch(() => caches.match('offline.html')));
         return;                                                 // landing y demás: como siempre
     }
-    if (ARMAZON.includes(ruta)) return e.respondWith(delArmazon(req, ruta));
+    if (ARMAZON.includes(ruta)) return e.respondWith(estatico(req));
     if (ruta.startsWith('assets/img/') && !ruta.startsWith('assets/img/landing/')) {
         return e.respondWith(imagenProducto(req));
     }
@@ -638,31 +690,57 @@ async function paginaCaja(req) {
             fetch(req),
             new Promise((_, mal) => setTimeout(() => mal(new Error('red lenta')), 4000)),
         ]);
-        // Una redirección a login llega como "opaqueredirect" (ok = false): no se guarda
-        if (res.ok) await cache.put('index.php', res.clone());
+        // Una redirección a login llega como "opaqueredirect" (ok = false); se comprueba también !res.redirected
+        if (res.ok && !res.redirected) await cache.put('index.php', res.clone());
         return res;
     } catch (err) {
         return (await cache.match('index.php')) || (await caches.match('offline.html'));
     }
 }
 
-async function delArmazon(req, ruta) {
-    const cache = await caches.open(CACHE_ARMAZON);
-    return (await cache.match(ruta)) || fetch(req);
+// Los archivos se guardan por su URL completa. "app.js?v=1731600000" es inmutable:
+// si está guardado se sirve tal cual; si la página pide una versión nueva, se trae y reemplaza a la anterior.
+async function estatico(req) {
+    const cache = await caches.open(CACHE_ESTATICOS);
+    const exacta = await cache.match(req);
+    if (exacta) return exacta;
+    try {
+        const res = await fetch(req);
+        if (res.ok) {
+            for (const vieja of await cache.keys(req, { ignoreSearch: true })) await cache.delete(vieja);
+            await cache.put(req, res.clone());
+        }
+        return res;
+    } catch (err) {
+        // Sin red y sin esa versión exacta: sirve la que haya (la copia base de la instalación)
+        const otra = await cache.match(req, { ignoreSearch: true });
+        if (otra) return otra;
+        throw err;
+    }
 }
 
 async function imagenProducto(req) {
     const cache = await caches.open(CACHE_IMAGENES);
     const guardada = await cache.match(req);
     if (guardada) return guardada;
-    const res = await fetch(req);
-    if (res.ok) cache.put(req, res.clone());
-    return res;
+    try {
+        const res = await fetch(req);
+        if (res.ok) {
+            // Reemplaza versiones ?v= anteriores de la misma foto para no llenar cuota en Android
+            for (const vieja of await cache.keys(req, { ignoreSearch: true })) await cache.delete(vieja);
+            await cache.put(req, res.clone());
+        }
+        return res;
+    } catch (err) {
+        // Sin red y con distinto ?v=: sirve la versión previa que haya o default.png
+        const otra = await cache.match(req, { ignoreSearch: true });
+        if (otra) return otra;
+        return (await caches.match('assets/img/default.png')) || Response.error();
+    }
 }
 
 self.addEventListener('message', (e) => {
     const tipo = e.data && e.data.tipo;
-    if (tipo === 'SKIP_WAITING') self.skipWaiting();
     if (tipo === 'CERRAR_SESION') e.waitUntil(caches.delete(CACHE_PAGINAS));
     if (tipo === 'PRECARGAR_IMAGENES') {                        // bloque 4.2
         e.waitUntil(caches.open(CACHE_IMAGENES).then((c) =>
@@ -676,7 +754,9 @@ self.addEventListener('message', (e) => {
 Notas:
 
 - `cache.addAll()` falla entero si **un** archivo responde 404, y entonces el SW no se instala. Por eso la lista se filtra con `is_file()`; aun así, comprobar en DevTools que el SW queda "activated".
-- El armazón se sirve de la caché con la versión en el nombre: hasta que el cajero actualiza, usa los archivos de la versión que tiene. Así nunca se mezcla un `app.js` nuevo con un `styles.css` viejo.
+- **Versiones coherentes sin intervención del cajero.** `index.php` (red primero) nombra cada archivo con su `?v=`. Con red, una versión nueva de `app.js` llega junto con la página nueva; sin red, la página guardada pide exactamente los archivos con los que se guardó. Nunca se mezcla un `app.js` nuevo con una página vieja, y no hace falta ningún botón de actualizar.
+- Los archivos que se piden **sin** `?v=` (`icons.svg`, la fuente, `default.png`, `offline.html`) se renuevan cuando cambia `VERSION`: el navegador detecta un `sw.php` distinto, lo instala y el `addAll` reescribe la copia base.
+- Una caja que queda abierta todo el día sigue con la página que cargó, igual que hoy. La versión nueva entra la próxima vez que se abre la caja con conexión.
 - `default.png` se usa en el `onerror` de las fotos; confirmar que existe en `assets/img/` y, si no, crearlo.
 
 ### 4.4 `offline.html`
@@ -702,25 +782,12 @@ const PatujuPWA = (() => {
     async function registrar() {
         if (!('serviceWorker' in navigator)) return;
         registro = await navigator.serviceWorker.register('sw.php', { scope: './' });
-        registro.addEventListener('updatefound', () => {
-            const nuevo = registro.installing;
-            nuevo.addEventListener('statechange', () => {
-                // "installed" con un SW ya al mando = hay versión nueva en espera
-                if (nuevo.state === 'installed' && navigator.serviceWorker.controller) avisar();
-            });
-        });
-        let recargado = false;
-        navigator.serviceWorker.addEventListener('controllerchange', () => {
-            if (recargado) return;
-            recargado = true;
-            location.reload();
-        });
     }
 
     window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); avisoInstalar = e; avisar(); });
     window.addEventListener('appinstalled', () => { avisoInstalar = null; avisar(); });
 
-    const estaInstalada = () => matchMedia('(display-mode: standalone)').matches;
+    const estaInstalada = () => matchMedia('(display-mode: standalone)').matches || Boolean(navigator.standalone);
     const puedeInstalar = () => !!avisoInstalar && !estaInstalada();
     async function instalar() {
         if (!avisoInstalar) return false;
@@ -730,25 +797,20 @@ const PatujuPWA = (() => {
         return outcome === 'accepted';
     }
 
-    const hayVersionNueva = () => !!(registro && registro.waiting && navigator.serviceWorker.controller);
-    function actualizar() {
-        if (registro && registro.waiting) registro.waiting.postMessage({ tipo: 'SKIP_WAITING' });
-    }
-
     async function cerrarSesion() {
         const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
         if (sw) sw.postMessage({ tipo: 'CERRAR_SESION' });
         location.href = 'logout.php';
     }
 
-    return { registrar, puedeInstalar, instalar, estaInstalada, hayVersionNueva, actualizar, cerrarSesion,
+    return { registrar, puedeInstalar, instalar, estaInstalada, cerrarSesion,
              alCambiar: (fn) => oyentes.add(fn) };
 })();
 ```
 
 - En `index.php`, el enlace "Salir" pasa de `<a href="logout.php">` a un botón que llama a `App.salir()`.
 - En `login.php`: cargar `pwa.js`, llamar a `PatujuPWA.registrar()` y agregar bajo el formulario un botón secundario `#btn-instalar` ("Instalar Patujú Caja"), oculto con el atributo `hidden` hasta que `puedeInstalar()` sea verdadero. Cambiar el mensaje "Error de conexión" del `catch` por "Sin conexión. Necesitas internet para iniciar sesión."
-- Aviso de versión nueva en `index.php`: una barra discreta `#aviso-version` con el texto "Hay una versión nueva" y el botón "Actualizar". El botón queda `disabled` mientras `carrito.length > 0` o hay un `.modal-overlay.active`.
+- No hay aviso de versión nueva ni recarga automática: la página nunca se recarga sola (ver las notas de 4.3).
 
 ### 4.6 Pruebas del bloque
 
@@ -767,11 +829,11 @@ const PatujuPWA = (() => {
 **Cierre del bloque (navegador):**
 
 1. DevTools → Application → Manifest sin errores; "Installability" sin avisos.
-2. Service Worker "activated and is running"; `patuju-armazon-<versión>` con todos los archivos.
+2. Service Worker "activated and is running"; la caché `patuju-estaticos` contiene todos los archivos del armazón.
 3. Marcar "Offline" y recargar `index.php`: abre el armazón (los datos fallan todavía; es lo esperado en este bloque).
 4. "Offline" + `encargado.php`: aparece `offline.html`.
 5. `landing.php`: en Network ninguna petición dice "(ServiceWorker)" en la columna de tamaño.
-6. Editar `styles.css`, recargar: aparece "Hay una versión nueva"; al tocar "Actualizar", recarga una sola vez.
+6. Editar `styles.css` y recargar con red: la página pide `styles.css?v=<nuevo>` y en `patuju-estaticos` queda una sola entrada de `styles.css` (la nueva). Marcar "Offline" y recargar: carga esa misma versión. Nada se recarga solo.
 7. `PWA_ENABLED=0` en `.env`, recargar dos veces: el SW desaparece de Application.
 
 ---
@@ -796,10 +858,41 @@ Lógica pura. El envoltorio permite cargarlo en la página, en el Service Worker
     const cambioCentavos = (total, recibido) => (recibido >= total ? recibido - total : null);
     const esUuid = (t) => /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(t));
 
+    // Compatible con Chrome Android antiguo (< 92) o pruebas LAN donde randomUUID puede faltar
+    function generarUuid() {
+        const c = typeof crypto !== 'undefined' ? crypto : null;
+        if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+        const bytes = new Uint8Array(16);
+        if (c && typeof c.getRandomValues === 'function') {
+            c.getRandomValues(bytes);
+        } else {
+            for (let i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256);
+        }
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+        return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+    }
+
+    // Compatible con tablets Android con Chrome < 103 (sin AbortSignal.timeout)
+    async function fetchConTimeout(url, opciones, ms) {
+        const ctrl = new AbortController();
+        const id = setTimeout(() => ctrl.abort(), ms);
+        try {
+            return await fetch(url, Object.assign({}, opciones, { signal: ctrl.signal }));
+        } finally {
+            clearTimeout(id);
+        }
+    }
+
+    const prefijoEquipo = (dispositivoId) =>
+        String(dispositivoId || '00').replace(/[^0-9a-f]/gi, '').slice(0, 2).toUpperCase().padEnd(2, '0');
+
     // secuencia = { fecha: 'AAAA-MM-DD', n: 6 } | null   ·   fecha = 'AAAA-MM-DD' (día local)
-    function siguienteFolio(secuencia, fecha) {
+    function siguienteFolio(secuencia, fecha, prefijo) {
         const n = secuencia && secuencia.fecha === fecha ? secuencia.n + 1 : 1;
-        return { folio: 'P-' + String(n).padStart(4, '0'), secuencia: { fecha, n } };
+        const tag = prefijo ? prefijo + '-' : '';
+        return { folio: 'P-' + tag + String(n).padStart(4, '0'), secuencia: { fecha, n } };
     }
 
     function intervaloLatido(fallosSeguidos, enLinea) {
@@ -842,8 +935,9 @@ Lógica pura. El envoltorio permite cargarlo en la página, en el Service Worker
 
     const catalogoAntiguo = (actualizadoAt, ahora) => ahora - actualizadoAt > 12 * 3600 * 1000;
 
-    return { aCentavos, deCentavos, totalCentavos, cambioCentavos, esUuid, siguienteFolio,
-             intervaloLatido, siguienteConexion, derivarIndicador, catalogoAntiguo /* + las de 4.3 y 4.4 */ };
+    return { aCentavos, deCentavos, totalCentavos, cambioCentavos, esUuid, generarUuid, fetchConTimeout,
+             prefijoEquipo, siguienteFolio, intervaloLatido, siguienteConexion, derivarIndicador,
+             catalogoAntiguo /* + las de 4.3 y 4.4 */ };
 });
 ```
 
@@ -869,10 +963,13 @@ test('un solo ping fallido no saca de línea', () => {
 test('un cobro que no llega pasa a sin conexión de inmediato', () => {
     assert.equal(R.siguienteConexion({ nombre: 'en_linea', fallos: 0 }, 'venta_fallo_red').nombre, 'sin_conexion');
 });
-test('el folio reinicia cada día', () => {
-    const a = R.siguienteFolio({ fecha: '2026-11-10', n: 6 }, '2026-11-10');
-    assert.equal(a.folio, 'P-0007');
-    assert.equal(R.siguienteFolio(a.secuencia, '2026-11-11').folio, 'P-0001');
+test('el folio reinicia cada día y admite prefijo de equipo', () => {
+    const a = R.siguienteFolio({ fecha: '2026-12-13', n: 6 }, '2026-12-13', 'A3');
+    assert.equal(a.folio, 'P-A3-0007');
+    assert.equal(R.siguienteFolio(a.secuencia, '2026-12-14', 'A3').folio, 'P-A3-0001');
+});
+test('generarUuid produce un UUID v4 válido', () => {
+    assert.equal(R.esUuid(R.generarUuid()), true);
 });
 ```
 
@@ -971,17 +1068,23 @@ const PatujuConexion = (() => {
 
     async function pingAhora() {
         try {
-            const res = await fetch('ajax/ping.php', {
+            const res = await PatujuReglas.fetchConTimeout('ajax/ping.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ pendientes: await pendientes() }),
-                signal: AbortSignal.timeout(5000),
                 cache: 'no-store',
-            });
-            // 401 también es "hay red": el servidor respondió
-            if (res.status >= 500) throw new Error('servidor');
+            }, 5000);
+            // 401 también es "hay red": el servidor real respondió
+            if (res.status === 401) {
+                reportar('ping_ok');
+                return null;
+            }
+            if (!res.ok) throw new Error('servidor');
+            // Protección contra portales cautivos Wi-Fi que devuelven HTTP 200 HTML
+            const data = await res.json().catch(() => null);
+            if (!data || data.ok !== true) throw new Error('portal_cautivo');
             reportar('ping_ok');
-            return res.ok ? res.json() : null;
+            return data;
         } catch (err) {
             reportar('ping_fallo');
             return null;
@@ -1021,7 +1124,7 @@ let catalogoDelEquipo = null;      // null = vino del servidor; número = fecha 
 async function cargarProductos() {
     const sucursalId = parseInt(document.body.dataset.sucursalId, 10);
     try {
-        const res = await fetch('ajax/productos.php', { signal: AbortSignal.timeout(8000) });
+        const res = await PatujuReglas.fetchConTimeout('ajax/productos.php', {}, 8000);
         const data = await res.json();
         if (!data.success) return;
         productos = data.data;
@@ -1043,7 +1146,8 @@ async function cargarProductos() {
 function precargarImagenes(cats) {
     const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
     if (!sw) return;
-    const urls = cats.flatMap((c) => c.productos.map((p) => 'assets/img/' + p.imagen));
+    // Usar resolverImagen(p) para guardar la URL exacta (con ?v=IMG_VER) que pide el <img>
+    const urls = cats.flatMap((c) => c.productos.map((p) => 'assets/img/' + resolverImagen(p)));
     sw.postMessage({ tipo: 'PRECARGAR_IMAGENES', urls: [...new Set(urls)] });
 }
 ```
@@ -1087,7 +1191,7 @@ HTML en `index.php`, dentro de `.topbar__actions`, antes del botón "Turno":
 </button>
 ```
 
-Bajo `</header>`, como hijos de `.app`:
+Como **últimos hijos de `<header class="topbar">`** (dentro de la barra, no de la rejilla `.app`):
 
 ```html
 <div class="franja-conexion" id="franja-conexion" hidden></div>
@@ -1111,12 +1215,14 @@ CSS (`styles.css`):
 .conexion[data-estado="enviando"] .icon { animation: conexion-giro 1s linear infinite; }
 @keyframes conexion-giro { to { transform: rotate(360deg); } }
 
+.topbar { flex-wrap: wrap; }                 /* en ≤768px ya lo hace; se extiende a todos los anchos */
 .franja-conexion {
-    grid-column: 1 / -1;
-    padding: 0.45rem 1rem; font-size: 0.93rem; line-height: 1.4;
+    flex: 0 0 100%;                          /* fila propia bajo la marca y las acciones */
+    padding: 0.45rem 0.8rem; border-radius: var(--radius-md);
+    font-size: 0.93rem; line-height: 1.4;
     background: var(--color-warning-bg); color: var(--color-warning);
-    border-bottom: 1px solid var(--color-border);
 }
+.franja-conexion[hidden] { display: none; }
 
 @media (max-width: 768px) {
     .conexion { padding: 0.35rem 0.6rem; }
@@ -1125,7 +1231,8 @@ CSS (`styles.css`):
 ```
 
 - El bloque `prefers-reduced-motion` que ya existe en `styles.css` detiene el giro; no hace falta otra regla.
-- `.franja-conexion` ocupa una fila de la rejilla de `.app`; revisar `grid-template-rows` en escritorio y en el bloque de 768px para que la fila exista (`auto`) y no desplace el catálogo al aparecer.
+- La franja va dentro de la barra superior a propósito: la rejilla `.app` define sus filas en tres sitios (`styles.css` líneas 106, 978 y 1401) y un hijo nuevo que aparece y desaparece descolocaría el catálogo y el carrito. Dentro de la barra, la fila `auto` del encabezado crece sola y el catálogo (`1fr`) cede ese alto.
+- **Escala del 110% y teclado virtual Android.** `assets/css/zoom.css` aplica `zoom: 1.1` a toda la interfaz. Un celular de 360px deja unos 327px útiles: comprobar el indicador y la franja con esa escala activa, no con `styles.css` solo. Cualquier alto nuevo basado en el viewport (el tope de la hoja del centro de sincronización y el cuerpo de `#modal-cobro` / `#modal-sync` / `#modal-sesion` cuando aparece el teclado virtual Android) usa `max-height: calc(90dvh / var(--ui-zoom))` con `overflow-y: auto` para que el botón principal nunca quede oculto.
 - Si `.visually-hidden` no existe en `styles.css`, agregarla (recorte de 1px, `position: absolute`).
 
 `renderIndicador()` en `app.js`:
@@ -1171,7 +1278,7 @@ function renderIndicador() {
 2. Marcar "Offline": en menos de 10 s el indicador dice "Sin conexión" y aparece la franja; el catálogo sigue completo, con fotos.
 3. Armar un carrito, cerrar la pestaña, reabrir sin red: el carrito reaparece.
 4. Borrar IndexedDB y abrir sin red: mensaje claro de que falta conexión, no una pantalla en blanco.
-5. A 360px de ancho el indicador sigue visible y la barra no se desborda.
+5. A 360px de ancho (con la escala del 110% activa) el indicador sigue visible, la barra no se desborda y la franja no tapa el catálogo ni el carrito.
 6. `node --test tests/js/` en verde.
 
 ---
@@ -1205,9 +1312,19 @@ const PatujuCola = (() => {
         };
     }
 
+    async function obtenerDispositivoId() {
+        let id = await PatujuDB.leer('dispositivo_id');
+        if (!id) {
+            id = PatujuReglas.generarUuid();
+            await PatujuDB.guardar('dispositivo_id', id);
+        }
+        return id;
+    }
+
     async function agregar(venta) {
         const hoy = new Date().toLocaleDateString('en-CA');          // AAAA-MM-DD en hora local
-        const { folio, secuencia } = PatujuReglas.siguienteFolio(await PatujuDB.leer('folio_seq'), hoy);
+        const prefijo = PatujuReglas.prefijoEquipo(await obtenerDispositivoId());
+        const { folio, secuencia } = PatujuReglas.siguienteFolio(await PatujuDB.leer('folio_seq'), hoy, prefijo);
         venta.folio = folio;
         await PatujuDB.agregarVenta(venta);        // primero la venta: si falla, el folio no se gasta
         await PatujuDB.guardar('folio_seq', secuencia);
@@ -1240,83 +1357,95 @@ async function procesarVentaConfirmada() {
     if (btn.disabled) return;                                   // segundo toque
     btn.disabled = true;
 
-    const total = parseFloat($('#caja-total').textContent) || 0;
     const metodo = document.querySelector('input[name="metodo_pago"]:checked').value;
-    const recibido = metodo === 'efectivo' ? (parseFloat($('#cobro-recibido').value) || 0) : total;
-    if (metodo === 'efectivo' && recibido < total) {
+    const recibidoInput = parseFloat($('#cobro-recibido').value) || 0;
+
+    const venta = PatujuCola.construir({
+        uuid: uuidVentaEnCurso, carrito, metodo, recibido: recibidoInput,
+        sesion: sesionActual(), turno: turnoActual,
+    });
+    // Validar en centavos enteros (evita errores de coma flotante)
+    if (metodo === 'efectivo' && PatujuReglas.cambioCentavos(venta.total_centavos, venta.recibido_centavos) === null) {
         toast('El monto recibido es menor al total', 'error');
         return restaurarBotonCobro();
     }
 
-    const venta = PatujuCola.construir({
-        uuid: uuidVentaEnCurso, carrito, metodo, recibido,
-        sesion: sesionActual(), turno: turnoActual,
-    });
-
     if (PatujuConexion.estado() !== 'en_linea') {               // sin conexión: no se intenta la red
-        return guardarEnEquipo(venta);
+        return guardarEnEquipo(venta, { intentarSync: false });
     }
 
     btn.textContent = 'Guardando…';
     try {
-        const res = await fetch('ajax/registrar_venta.php', {
+        const res = await PatujuReglas.fetchConTimeout('ajax/registrar_venta.php', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ uuid: venta.uuid, items: carrito, metodo_pago: metodo, monto_recibido: recibido }),
-            signal: AbortSignal.timeout(8000),
-        });
+            body: JSON.stringify({
+                uuid: venta.uuid, items: carrito, metodo_pago: metodo,
+                monto_recibido: Number(PatujuReglas.deCentavos(venta.recibido_centavos)),
+            }),
+        }, 8000);
         if (res.status === 401 || res.status >= 500) throw new Error('sin_respuesta_util');
-        const data = await res.json();
+        const data = await res.json().catch(() => null);
+        if (!data || typeof data.success !== 'boolean') throw new Error('portal_cautivo');
         PatujuConexion.reportar('respuesta_ok');
         if (data.success) return ventaRegistradaEnLinea(data, venta);
         toast(data.error || 'No se pudo registrar la venta', 'error');   // respuesta real: no se guarda en el equipo
         restaurarBotonCobro();
     } catch (err) {
-        if (err.message !== 'sin_respuesta_util') PatujuConexion.reportar('venta_fallo_red');
-        await guardarEnEquipo(venta);                           // mismo uuid: si el servidor sí la registró, no se duplica
+        const esFalloServidor = err.message === 'sin_respuesta_util';
+        if (!esFalloServidor) PatujuConexion.reportar('venta_fallo_red');
+        // Si falló por 401 o 5xx, no reintentar inmediatamente en bucle
+        await guardarEnEquipo(venta, { intentarSync: false });
     }
 }
 
-async function guardarEnEquipo(venta) {
+async function guardarEnEquipo(venta, opciones = {}) {
     try {
         await PatujuCola.agregar(venta);
     } catch (err) {
-        toast('No se pudo guardar la venta en este equipo. No entregues el pedido y avisa a tu encargado.', 'error');
+        const msg = err && err.name === 'QuotaExceededError'
+            ? 'Sin espacio disponible en este equipo. No entregues el pedido y avisa a tu encargado.'
+            : 'No se pudo guardar la venta en este equipo. No entregues el pedido y avisa a tu encargado.';
+        toast(msg, 'error');
         return restaurarBotonCobro();
     }
+    const itemsSnapshot = carrito.map((i) => ({ ...i }));
     toast('Venta guardada en este equipo · ' + venta.folio, 'success');
-    if (imprimirPendiente) imprimirTicket(venta.folio, carrito, venta.total_centavos / 100,
-        document.body.dataset.sucursalNombre, venta.metodo_pago,
-        venta.recibido_centavos / 100, venta.cambio_centavos / 100, { provisional: true });
     descontarStockLocal(venta);
     terminarCobro();                                            // vacía carrito, cierra modal, limpia uuidVentaEnCurso
-    if (PatujuConexion.estado() === 'en_linea') PatujuSync.enviarCola();   // 4.4
+    if (imprimirPendiente) imprimirTicket(venta.folio, itemsSnapshot, venta.total_centavos / 100,
+        document.body.dataset.sucursalNombre, venta.metodo_pago,
+        venta.recibido_centavos / 100, venta.cambio_centavos / 100, { provisional: true });
+    if (sesionVencidaPendiente) mostrarSesionVencida();         // muestra el modal 401 recién al cerrar el cobro
+    if (opciones.intentarSync && PatujuConexion.estado() === 'en_linea') PatujuSync.enviarCola();   // 4.4
 }
 ```
 
 Tres decisiones que no deben cambiarse sin consultar:
 
 1. **Una respuesta del servidor con `success: false` (por ejemplo, stock insuficiente en línea) no se guarda en el equipo.** Es una respuesta válida: se muestra el error como hoy.
-2. **Un 401 o un 5xx durante el cobro sí se guarda en el equipo.** El cliente está en el mostrador; la venta ocurre y se envía después.
-3. **Una venta en línea con QR o tarjeta que se queda sin respuesta se guarda con su método real.** La restricción "solo efectivo" aplica a lo que el cajero puede **elegir** estando sin conexión; el servidor acepta los tres métodos en modo offline justamente para este caso.
+2. **Un 401, un 5xx o un HTTP 200 HTML de portal cautivo durante el cobro sí se guarda en el equipo (y no dispara un reintento inmediato en bucle).** El cliente está en el mostrador; la venta ocurre y se envía cuando vuelva la sesión/servicio.
+3. **Una venta en línea con QR que se queda sin respuesta se guarda con su método real (`qr`).** La restricción "solo efectivo" aplica a lo que el cajero puede **elegir** estando sin conexión; el servidor acepta `['efectivo', 'qr']` en modo offline justamente para este caso.
 
 `ventaRegistradaEnLinea()` es el bloque de éxito actual (toast, ticket, vaciar carrito, `cargarTotalDia()`, `cargarProductos()`).
 
 ### 6.3 Variante sin conexión del modal de cobro
 
-En `registrarVenta(imprimir)`, después de abrir el modal:
+En `registrarVenta(imprimir)`, después de abrir el modal (recordar que la caja actual usa `seleccionarMetodoPago()` y solo tiene Efectivo y QR):
 
 ```js
 const sinConexion = PatujuConexion.estado() !== 'en_linea';
 document.querySelectorAll('input[name="metodo_pago"]').forEach((r) => {
     r.disabled = sinConexion && r.value !== 'efectivo';
 });
-$('#cobro-ayuda-metodos').hidden = !sinConexion;       // "QR y tarjeta necesitan conexión"
+if (sinConexion) seleccionarMetodoPago('efectivo');
+$('#cobro-ayuda-metodos').hidden = !sinConexion;       // "QR necesita conexión"
 $('#btn-confirmar-cobro').textContent = sinConexion ? 'Cobrar sin conexión' : 'Confirmar y Registrar Venta';
 ```
 
-- Agregar `<p id="cobro-ayuda-metodos" class="cobro__ayuda" hidden>` bajo los tres métodos y enlazarlo con `aria-describedby` en los radios de QR y tarjeta.
-- Dar a las etiquetas deshabilitadas un estado visible (`opacity: 0.5; cursor: not-allowed`) con una clase, no con estilo en línea.
+- Agregar `<p id="cobro-ayuda-metodos" class="cobro__ayuda" hidden>` bajo los métodos y enlazarlo con `aria-describedby` en el radio de QR.
+- Los botones de monto rápido (`Exacto`, `10`, `20`, `50`, `100`) permanecen activos en modo sin conexión.
+- Dar a la etiqueta de QR deshabilitada un estado visible (`opacity: 0.5; cursor: not-allowed`) con una clase, no con estilo en línea.
 - Si la conexión cambia con el modal abierto, volver a aplicar la variante (suscribir a `PatujuConexion.alCambiar`).
 
 ### 6.4 Stock local, total del día, historial, ticket y turno
@@ -1348,8 +1477,8 @@ function estimarCorteX(turno, ventas) {
 | `cambiarCantidad()` | El tope por stock solo aplica cuando el catálogo vino del servidor. |
 | `cargarProductos()` (rama sin red) | `productos = PatujuReglas.aplicarVentasAlStock(guardado.datos, await PatujuCola.pendientes())`. |
 | `cargarTotalDia()` | Guardar el último total del servidor en `kv` (`total_dia`). Mostrar `Bs. X (N ventas)` y, si hay pendientes, ` + 3 por enviar`. Sin red usa el guardado. |
-| `verHistorial()` | Filas de `PatujuCola.pendientes()` primero, con la etiqueta "Por enviar" y el folio en la columna `#`. Sin red: solo esas filas y el aviso "Sin conexión: ves las ventas guardadas en este equipo." |
-| `imprimirTicket(..., opciones)` | Con `opciones.provisional`: "Ticket provisional: **P-0007**" y, antes del pie, "Registrado sin conexión". |
+| `verHistorial()` | Filas de `PatujuCola.pendientes()` primero, con la etiqueta "Por enviar" y el folio en la columna `#`. En filas pendientes: **Reimprimir** imprime el ticket provisional y **Anular** queda `disabled` (con `title="Anular requiere conexión y que la venta ya se haya enviado"`). Sin conexión: solo filas locales, "Anular" deshabilitado y aviso "Sin conexión: ves las ventas guardadas en este equipo." |
+| `imprimirTicket(..., opciones)` | Con `opciones.provisional`: "Ticket provisional: **P-A3-0007**" y, antes del pie, "Registrado sin conexión". Recibe siempre una copia inmutable de los ítems para que cancelar el diálogo de impresión Android no afecte la venta. |
 | `abrirModalGestionTurno()` | Sin red: `PatujuReglas.estimarCorteX(turnoActual, pendientesDelTurno)` rotulado "Estimado con los datos de este equipo…"; inputs y botones de egreso y cierre con `disabled` y un texto de motivo. |
 
 El estimado local solo conoce las ventas hechas sin conexión; por eso el rótulo. No sumarlo al último Corte X del servidor sin decirlo.
@@ -1360,11 +1489,11 @@ El estimado local solo conoce las ventas hechas sin conexión; por eso el rótul
 
 **Cierre del bloque (navegador, "Offline" activado):**
 
-1. Diez cobros seguidos: cada uno confirma al instante; en IndexedDB → `ventas` hay 10 filas `pendiente` con folios `P-0001` a `P-0010`.
-2. QR y tarjeta no se pueden seleccionar ni con teclado; el motivo se lee.
+1. Diez cobros seguidos: cada uno confirma al instante; en IndexedDB → `ventas` hay 10 filas `pendiente` con folios `P-XX-0001` a `P-XX-0010`.
+2. QR no se puede seleccionar ni con teclado; el motivo se lee; los botones de monto rápido funcionan.
 3. El stock mostrado baja; un producto en 0 sigue vendible.
-4. Imprimir: el ticket muestra el folio y la leyenda.
-5. Historial: 10 filas "Por enviar". Total del día: "+ 10 por enviar".
+4. Imprimir: el ticket muestra el folio y la leyenda; cancelar la impresión no afecta el guardado.
+5. Historial: 10 filas "Por enviar" con "Reimprimir" activo y "Anular" deshabilitado. Total del día: "+ 10 por enviar".
 6. Con red, bloquear solo `registrar_venta.php` (DevTools → Network → *Block request URL*): tras 8 s la venta queda guardada en el equipo.
 7. Simular fallo de guardado (Application → *Storage* → simular cuota de 0 MB): aparece el mensaje de "no entregues el pedido" y el carrito sigue intacto.
 
@@ -1372,9 +1501,11 @@ El estimado local solo conoce las ventas hechas sin conexión; por eso el rótul
 
 ## 7. Bloque 4.4 — Sincronización
 
-### 7.1 Base de datos — pasos 11 y 12
+### 7.1 Base de datos — pasos 12 y 13
 
-SQL en la sección 4.7 del plan. En `actualizar_bd.php`, un `SHOW COLUMNS … LIKE` por columna (`origen`, `folio_offline`, `sincronizada_at` en `ventas`; `ultimo_contacto_at`, `pendientes_reportados` en `turnos_caja`) y un `SHOW TABLES LIKE 'ventas_incidencias'` antes del `CREATE TABLE`. En `schema.sql`, `ventas_incidencias` va después de `detalle_ventas` y su `DROP TABLE IF EXISTS` antes que el de `ventas` (por la clave foránea).
+SQL en la sección 4.7 del plan. En `actualizar_bd.php`, después del paso 11 (`uuid_cliente`): un `SHOW COLUMNS … LIKE` por columna (`origen`, `folio_offline`, `sincronizada_at` en `ventas`; `ultimo_contacto_at`, `pendientes_reportados` en `turnos_caja`) como **paso 12**, y un `SHOW TABLES LIKE 'ventas_incidencias'` antes del `CREATE TABLE` como **paso 13**. En `schema.sql`, `ventas_incidencias` va después de `detalle_ventas` y su `DROP TABLE IF EXISTS` antes que el de `ventas` (por la clave foránea).
+
+Además, en `ajax/anular_venta.php`, comprobar antes del `DELETE` que si la venta tiene `turno_id`, ese turno no esté `'cerrado'` (evita descuadrar un Corte Z ya cerrado).
 
 Agregar una prueba a `ActualizarBdTest`: ejecutar la migración dos veces seguidas no falla ni duplica nada.
 
@@ -1384,7 +1515,7 @@ Agregar una prueba a `ActualizarBdTest`: ejecutar la migración dos veces seguid
 function registrarVentaOffline(PDO $db, array $sesion, array $input, string $uuid): array
 {
     $metodo = $input['metodo_pago'] ?? 'efectivo';
-    if (!in_array($metodo, ['efectivo', 'qr', 'tarjeta'], true)) {
+    if (!in_array($metodo, ['efectivo', 'qr'], true)) {
         throw new VentaError('Método de pago no válido', 422);
     }
     [$usuarioId, $sucursalId] = resolverDuenoVentaOffline($sesion, $input);     // puede lanzar 409 otra_sesion
@@ -1416,11 +1547,12 @@ function registrarVentaOffline(PDO $db, array $sesion, array $input, string $uui
     //    SELECT p.nombre, p.activo, p.precio, ss.cantidad_disponible, ss.precio_sucursal, ss.disponible_venta
     //    FROM productos p LEFT JOIN stock_sucursal ss ON ss.producto_id = p.id AND ss.sucursal_id = ?
     //    WHERE p.id = ? FOR UPDATE
-    //      · sin fila                         → VentaError('Producto inexistente', 422)
+    //      · sin fila en productos            → VentaError('Producto inexistente', 422)
     //      · inactivo / no habilitado / sin fila de stock → incidencia producto_inactivo
     //      · |precio servidor − precio caja| ≥ 0.005      → incidencia precio_distinto (valor_servidor, valor_caja)
-    //      · stock < cantidad                              → incidencia stock_insuficiente (faltante)
-    //    Stock:  UPDATE stock_sucursal SET cantidad_disponible = GREATEST(cantidad_disponible - ?, 0) WHERE …
+    //      · stock !== null && stock < cantidad            → incidencia stock_insuficiente (faltante)
+    //    Stock:  si existe fila en stock_sucursal: UPDATE stock_sucursal SET cantidad_disponible = GREATEST(cantidad_disponible - ?, 0) WHERE …
+    //            si NO existe fila en stock_sucursal: omitir UPDATE y registrar movimiento con anterior = 0, posterior = 0
     //    Movimiento: stock_anterior real, stock_posterior = max(anterior − cantidad, 0), motivo "Venta #N (sin conexión)"
 
     // 4. Importes: total = Σ(precio de la caja × cantidad). Si el total enviado difiere en más de 0.01 → 422
@@ -1472,7 +1604,7 @@ function resolverDuenoVentaOffline(array $sesion, array $input): array
 Detalles que importan:
 
 - `diferencia = monto_cierre − (apertura + ventas − egresos)`: al sumar una venta al sistema, la diferencia **baja** en ese importe. El efectivo ya estaba en el conteo, así que un "sobrante" aparente se corrige solo.
-- La regla del turno cerrado solo aplica a **efectivo**; para QR o tarjeta se suma a `ventas_sistema` igual (el corte actual no separa métodos; mantener el criterio de `calcularVentasTurno()`).
+- En el corte actual `calcularVentasTurno()` suma `SUM(total)` sin separar por método de pago; por tanto, al llegar una venta tardía a un turno cerrado, se suma a `ventas_sistema` y ajusta `diferencia` con ese mismo criterio para cualquier método válido (`efectivo` o `qr`).
 - `FROM_UNIXTIME()` convierte a la zona horaria de la sesión MySQL, la misma que usan `NOW()` y `CURDATE()` en el resto del sistema. No convertir zonas en PHP.
 - Si se lanza `VentaError` dentro de la transacción, hacer `rollBack()` antes de propagar (un `try/catch` que envuelva el cuerpo).
 - `respuestaDeVenta()` ahora incluye las incidencias leídas de la tabla.
@@ -1494,6 +1626,8 @@ function cuerpoVentaOffline(v) {
 
 function clasificarRespuesta(status, cuerpo) {
     if (status === 200 && cuerpo && cuerpo.success) return 'ok';
+    // HTTP 200 sin JSON válido = portal cautivo Wi-Fi o proxy roto: nunca rechazar la venta
+    if (status === 200 && (!cuerpo || typeof cuerpo.success !== 'boolean')) return 'reintentar';
     if (status === 401) return 'sesion';
     if (status === 409 && cuerpo && cuerpo.codigo === 'otra_sesion') return 'otra_sesion';
     if (status === 0 || status >= 500 || status === 408 || status === 429) return 'reintentar';
@@ -1515,12 +1649,11 @@ const PatujuSync = (() => {
         await PatujuDB.actualizarVenta(venta.uuid, { estado: 'enviando', intentos: venta.intentos + 1 });
         let status = 0, cuerpo = null;
         try {
-            const res = await fetch('ajax/registrar_venta.php', {
+            const res = await PatujuReglas.fetchConTimeout('ajax/registrar_venta.php', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(PatujuReglas.cuerpoVentaOffline(venta)),
-                signal: AbortSignal.timeout(10000),
-            });
+            }, 10000);
             status = res.status;
             cuerpo = await res.json().catch(() => null);
         } catch (err) { status = 0; }
@@ -1575,11 +1708,17 @@ const PatujuSync = (() => {
 - `recuperarEnviando()` se llama **dentro** del bloqueo: solo así es seguro devolver a `pendiente` lo que quedó en `enviando`.
 - Una venta de otro cajero detiene toda la cola. Si en el mismo equipo hay ventas de dos cajeros, se envían en orden cuando entre cada dueño o un encargado; no hay que reordenar.
 
-En `sw.php`, al inicio del script y al final:
+En `sw.php`, al inicio del script (generando el `?v=` con PHP para que un cambio en `sync.js` siempre invalide la caché HTTP del SW) y al final:
+
+```php
+importScripts(
+    <?= json_encode('assets/js/pwa/reglas.js?v=' . (filemtime(__DIR__ . '/assets/js/pwa/reglas.js') ?: 1)) ?>,
+    <?= json_encode('assets/js/pwa/db.js?v=' . (filemtime(__DIR__ . '/assets/js/pwa/db.js') ?: 1)) ?>,
+    <?= json_encode('assets/js/pwa/sync.js?v=' . (filemtime(__DIR__ . '/assets/js/pwa/sync.js') ?: 1)) ?>
+);
+```
 
 ```js
-importScripts('assets/js/pwa/reglas.js', 'assets/js/pwa/db.js', 'assets/js/pwa/sync.js');
-
 self.addEventListener('sync', (e) => {
     if (e.tag !== 'patuju-ventas') return;
     e.waitUntil(PatujuSync.enviarCola().then((r) => {
@@ -1646,7 +1785,7 @@ async function salir() {
 | `testCorteZSeRecalculaConVentaTardia` | Abrir turno, cerrarlo con conteo = apertura + 14, sincronizar venta de 14 → `diferencia` pasa de 14.00 a 0.00 y `notas` contiene "sincronizada tras el cierre". |
 | `testPingGuardaContactoYPendientes` | `POST ping {pendientes: 3}` → columnas del turno actualizadas. |
 
-`tests/js/reglas.test.js`: `clasificarRespuesta` para 200, 401, 409 con y sin código, 422, 500, 0; `cuerpoVentaOffline` (importes con dos decimales exactos).
+`tests/js/reglas.test.js`: `clasificarRespuesta` para 200 con `success:true`, **200 sin JSON válido (portal cautivo → `reintentar`)**, 401, 409 con y sin código, 422, 500, 0; `cuerpoVentaOffline` (importes con dos decimales exactos).
 
 **Cierre del bloque:** escenarios 2, 3, 8, 9, 10, 11, 14, 15, 16 y 17 de la matriz del plan. Para el 16 (app cerrada): en DevTools → Application → Service Workers hay un campo "Sync" para disparar la etiqueta `patuju-ventas` a mano.
 
@@ -1689,16 +1828,16 @@ Reutilizar las clases de tablas y etiquetas que ya usan `encargado.js` y `admin.
 
 ## 9. Bloque 4.6 — Cierre
 
-1. **Matriz manual** del plan (24 escenarios) en una tablet y un celular Android reales, con la app instalada y cortes de red reales (modo avión).
+1. **Matriz manual** del plan (28 escenarios) en una tablet y un celular Android reales, con la app instalada, teclado virtual, portal cautivo simulado y cortes de red reales (modo avión).
 2. **Accesibilidad:** recorrer con teclado todo lo nuevo; TalkBack en el indicador, la franja, el cobro sin conexión y el centro de sincronización; contraste de los textos sobre `--color-warning-bg` y `--color-danger-bg`; zoom al 200% sin desbordes.
 3. **Rendimiento:** medir el tiempo entre el toque en "Cobrar sin conexión" y el toast (objetivo < 150 ms en el celular más modesto disponible). Lighthouse en `index.php`: instalable, accesibilidad ≥ 90.
 4. **Documentación:**
    - `README.md`: instalar la app; qué hacer sin conexión; `node --test tests/js/`.
-   - `GUIA_DESPLIEGUE_Y_PRUEBAS.md`: HTTPS obligatorio; `PWA_ENABLED`; carpeta de sesiones propia; `adb reverse`; cómo forzar la actualización.
+   - `GUIA_DESPLIEGUE_Y_PRUEBAS.md`: HTTPS obligatorio; `PWA_ENABLED`; carpeta de sesiones propia; `adb reverse`; cómo desactivar optimización de batería para Chrome/Patujú Caja en Android (MIUI/One UI/Doze); cómo forzar la actualización.
    - `.env.example`: `PWA_ENABLED=1`.
    - `ARQUITECTURA.md`, `ROADMAP.md`, `estado_en_desarrollo.md`: Fase 4 completada.
    - `IT_PWA.md`: corregir la afirmación de que ya existía un Service Worker.
-   - `docs/GUIA_CAJA_SIN_CONEXION.md`: una página para cajeros y encargados (qué significa cada estado del indicador; qué hacer si al final del día no volvió la señal: no borrar datos del navegador, no desinstalar, avisar al encargado, descargar respaldo).
+   - `docs/GUIA_CAJA_SIN_CONEXION.md`: una página para cajeros y encargados (qué significa cada estado del indicador; cómo configurar la tablet Android sin ahorro agresivo de batería; qué hacer si al final del día no volvió la señal: no borrar datos del navegador, no desinstalar, avisar al encargado, descargar respaldo).
 5. **Despliegue:** respaldo de la BD → subir archivos → `actualizar_bd.php` → prueba de humo (login, venta en línea, instalar, venta sin conexión, envío) → piloto de una semana en una sucursal → resto.
 
 ---
@@ -1711,7 +1850,9 @@ Reutilizar las clases de tablas y etiquetas que ya usan `encargado.js` y `admin.
 | Decidir el estado con `navigator.onLine` | Wifi sin internet = "en línea" y cobros colgados 8 s | Solo el ping y los fallos reales deciden. |
 | Guardar respuestas de `ajax/*` en la caché del SW | Stock y turnos viejos presentados como actuales | El SW no toca `ajax/`. Los datos van a IndexedDB, de forma explícita. |
 | `await fetch()` dentro de una transacción de IndexedDB | `TransactionInactiveError` | Leer, cerrar la transacción, hacer la red, abrir otra para escribir. |
-| `skipWaiting()` en `install` | La app se recarga o mezcla versiones a mitad de un cobro | Solo con el botón "Actualizar". |
+| `skipWaiting()` en `install` o recargar la página al cambiar el SW | La app se recarga a mitad de un cobro | El SW nuevo entra al reabrir la caja; la página nunca se recarga sola. |
+| Guardar los estáticos sin su `?v=` | Página nueva con `app.js` viejo (o al revés) | La clave de caché es la URL completa; `ignoreSearch` solo como último recurso sin red. |
+| Usar `100vh` en un alto nuevo | Con la escala del 110% el elemento se sale de la pantalla | Dividir por `var(--ui-zoom)`, como en `zoom.css`. |
 | Rutas absolutas (`/assets/...`) en el SW o el manifest | Funciona en producción y falla en `/patuju/` (o al revés) | Siempre relativas. |
 | Sumar importes con decimales | Totales con un centavo de diferencia | Centavos enteros en `reglas.js`. |
 | Tratar un 5xx como rechazo definitivo | Una caída del servidor marca ventas buenas como rechazadas | 5xx, 408, 429 y errores de red = reintentar. |
@@ -1720,4 +1861,9 @@ Reutilizar las clases de tablas y etiquetas que ya usan `encargado.js` y `admin.
 | Convertir zonas horarias en PHP | Ventas con la hora corrida | Segundos Unix de punta a punta y `FROM_UNIXTIME()`. |
 | Olvidar `schema.sql` o `actualizar_bd.php` | Instalaciones nuevas o existentes rotas | Todo cambio de BD va en los dos. |
 | Usar "offline", "sync", "caché" en la interfaz | El cajero no entiende el mensaje | "Sin conexión", "por enviar", "guardada en este equipo". |
-| Probar solo con el modo "Offline" de DevTools | No aparecen los casos de señal inestable | Modo avión y wifi sin internet en equipos reales. |
+| Probar solo con el modo "Offline" de DevTools | No aparecen los casos de señal inestable, portales cautivos ni teclado virtual | Modo avión, wifi sin internet y equipos Android reales. |
+| Usar `AbortSignal.timeout()` o `crypto.randomUUID()` sin fallback | `TypeError` en tablets Android con Chrome < 103 y la caja queda inutilizable | Usar `PatujuReglas.fetchConTimeout()` (`AbortController`) y `PatujuReglas.generarUuid()`. |
+| Dejar cookie de sesión con `lifetime: 0` | Android borra la sesión al matar la PWA por memoria o al reiniciar el equipo | Fijar `lifetime = 43200` junto con `gc_maxlifetime` en `config/auth.php` y cargarlo en `login.php`. |
+| Tratar HTTP 200 sin JSON como `ping_ok` o `rechazada` | Un Wi-Fi con portal cautivo marca ventas buenas como rechazadas | Exigir JSON `{ok: true}` en `ping.php` y tratar 200 no-JSON como `reintentar` en `sync.js`. |
+| Precargar imágenes sin el `?v=` que usa `resolverImagen()` | Las fotos en caché no coinciden con el `<img src>` y se ven rotas offline | Precargar con `resolverImagen(p)` y usar fallback `ignoreSearch: true` en `sw.php`. |
+| Devolver una venta duplicada por UUID sin verificar permisos | Fuga de datos si otro cajero o sucursal reenvía un UUID ajeno | Validar dueño/sucursal/supervisor en `asegurarPermisoSobreVentaExistente()` antes de responder. |

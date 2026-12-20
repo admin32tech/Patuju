@@ -237,4 +237,30 @@ final class VentaTest extends TestCase
         $this->assertSame(400, $response->status);
         $this->assertStringContainsString('no está habilitado', $response->json()['error']);
     }
+
+    public function testAnnulSaleRestoresStockAndLogsAnulacionMovement(): void
+    {
+        $this->loginAs('caja_caja_central');
+        $this->openShift();
+
+        $sale = $this->sell([['id' => 1, 'cantidad' => 3]], 30);
+        $this->assertSame(200, $sale->status, $sale->body);
+        $ventaId = (int) $sale->json()['venta_id'];
+        $this->assertSame(77, $this->stock(1, 1));
+
+        $annul = $this->post('/ajax/anular_venta.php', ['venta_id' => $ventaId], 'caja_caja_central');
+        $this->assertSame(200, $annul->status, $annul->body);
+        $this->assertTrue($annul->json()['success']);
+
+        $this->assertSame(80, $this->stock(1, 1));
+        $this->assertSame(0, (int) $this->scalar('SELECT COUNT(*) FROM ventas WHERE id = ?', [$ventaId]));
+
+        $mov = $this->row(
+            "SELECT * FROM stock_movimientos WHERE sucursal_id = 1 AND producto_id = 1 AND tipo_movimiento = 'anulacion'"
+        );
+        $this->assertNotNull($mov);
+        $this->assertSame(3, (int) $mov['cantidad']);
+        $this->assertSame(77, (int) $mov['stock_anterior']);
+        $this->assertSame(80, (int) $mov['stock_posterior']);
+    }
 }
